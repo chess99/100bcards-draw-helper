@@ -300,8 +300,8 @@
           </div>
           <div class="header-tools">
             <button type="button" class="icon-btn" id="manageSave" data-no-drag aria-label="存档管理" title="存档管理">${ICONS.save}</button>
-            <button type="button" class="icon-btn" id="collapsePanel" data-no-drag aria-label="收起为悬浮条" title="收起为悬浮条（双击标题栏）">${ICONS.minimize}</button>
             <button type="button" class="icon-btn" id="hidePanel" data-no-drag aria-label="隐藏连抽助手" aria-keyshortcuts="Alt+H" title="隐藏面板（Alt+H）">${ICONS.hide}</button>
+            <button type="button" class="icon-btn" id="collapsePanel" data-no-drag aria-label="收起为悬浮条" title="收起为悬浮条（双击标题栏）">${ICONS.minimize}</button>
           </div>
         </div>
         <form>
@@ -501,12 +501,28 @@
   }
 
   function setCollapsed(collapsed) {
-    uiState.collapsed = Boolean(collapsed);
-    expandedView.hidden = uiState.collapsed;
-    pillView.hidden = !uiState.collapsed;
-    panelShell.classList.toggle('is-pill', uiState.collapsed);
-    persistUiState();
+    const oldToggle = uiState.collapsed ? pillExpand : collapsePanel;
+    const oldView = uiState.collapsed ? pillView : panelHeader;
+    const previous = collapsed !== uiState.collapsed ? oldToggle.getBoundingClientRect() : null;
+    const transferFocus = panel.activeElement === oldToggle || panel.activeElement === oldView;
+
+    uiState.collapsed = collapsed;
+    expandedView.hidden = collapsed;
+    pillView.hidden = !collapsed;
+    panelShell.classList.toggle('is-pill', collapsed);
+
+    const newToggle = collapsed ? pillExpand : collapsePanel;
+    if (previous?.width) {
+      const current = newToggle.getBoundingClientRect();
+      const dx = previous.left + previous.width / 2 - current.left - current.width / 2;
+      const dy = previous.top + previous.height / 2 - current.top - current.height / 2;
+      uiState.offsetX += uiState.anchorX === 'left' ? dx : -dx;
+      uiState.offsetY += uiState.anchorY === 'top' ? dy : -dy;
+    }
+
     applyAnchoredPosition();
+    persistUiState();
+    if (previous?.width && transferFocus) newToggle.focus({ preventScroll: true });
   }
 
   function togglePanelVisibility() {
@@ -851,7 +867,7 @@
     setCollapsed(false);
   });
   pillView.addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (event.target === pillView && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       setCollapsed(false);
     }
