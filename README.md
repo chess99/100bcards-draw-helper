@@ -4,10 +4,10 @@
 
 ## 浏览器扩展
 
-扩展的安装目录是 [`extension/`](extension/)，适用于 Chrome 和 Edge。
+扩展适用于 Chrome 和 Edge。从 [GitHub Releases](https://github.com/chess99/100bcards-draw-helper/releases) 下载 `100bcards-draw-helper-v<版本>.zip` 并解压。开发时也可直接加载源码中的 [`extension/`](extension/) 目录。
 
 1. 在浏览器打开 `chrome://extensions` 或 `edge://extensions`。
-2. 打开「开发者模式」，点「加载已解压的扩展程序」，选择 `extension/` 目录。
+2. 打开「开发者模式」，点「加载已解压的扩展程序」，选择含有 `manifest.json` 的目录。
 3. 刷新游戏主页，打开右下角的「连抽助手」。
 
 如果曾从仓库根目录加载扩展，先在扩展管理页停用旧版，再选择 `extension/` 加载。
@@ -51,7 +51,7 @@ cards100b.getSave()                     // 读取当前 localStorage 存档对�
 
 仓库在 [`extension/`](extension/) 维护共同源码，打包命令生成油猴脚本。连抽、存档文件和本机恢复共用代码，浏览器同步由扩展提供。
 
-执行 `npm run pack`（或 `npm run build:userscript`）后，会在 `dist/` 下产出 `dist/100bcards-draw-helper-v<版本>.user.js`：
+从 [GitHub Releases](https://github.com/chess99/100bcards-draw-helper/releases) 下载 `100bcards-draw-helper-v<版本>.user.js`，或在本地运行 `npm run build:userscript` 后去 `dist/` 取文件。
 
 1. 首次安装时，在 Tampermonkey / Violentmonkey / Safari Userscripts 中新建脚本，粘贴生成的 `.user.js` 文件内容并保存。升级时，直接替换原「100B Cards 自动开包」条目的内容。如果列表中还有之前生成的「100B Cards 连抽助手」，先停用那个条目。
 2. 刷新游戏主页，使用右下角的「连抽助手」面板。同一页面只运行浏览器扩展或油猴脚本其中一种，避免重复挂载。
@@ -62,10 +62,19 @@ cards100b.getSave()                     // 读取当前 localStorage 存档对�
 
 ### 打包
 
-在仓库根目录执行以下命令，可校验语法并在 `dist/` 下同时产出当前版本的浏览器扩展安装包（`.zip`、`.crx`）和单文件油猴脚本（`.user.js`）：
+在仓库根目录执行 `npm run pack`。打包会校验版本和脚本语法，在 `dist/` 下生成浏览器扩展 ZIP 和 `.user.js`。同一个 ZIP 可用于解压安装，也可上传到 Chrome Web Store。
 
 ```powershell
 npm run pack
 ```
 
-也可直接运行 `.\scripts\pack.ps1`，或仅用 `npm run build:userscript` 生成油猴脚本。若 `dist/100bcards-draw-helper.pem` 已存在，会自动复用私钥以保持扩展 ID 不变。
+### 发布
+
+让 `package.json` 和 `extension/manifest.json` 的版本一致，将发布提交推送到 `main` 后，对该提交打 tag 并推送。例如，发布 `1.7.0` 时执行以下命令。
+
+```powershell
+git tag -a v1.7.0 -m "Release v1.7.0"
+git push origin v1.7.0
+```
+
+推送 `v*` tag 后，[Release 工作流](.github/workflows/release.yml) 会再次核对版本，并把 ZIP 和油猴脚本上传到同名 GitHub Release。工作流使用自带的 `GITHUB_TOKEN`，签名私钥无需上传。
