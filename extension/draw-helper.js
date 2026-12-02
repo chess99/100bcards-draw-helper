@@ -62,7 +62,7 @@
           <option value="SSR">SSR 及以上时暂停</option>
         </select></label>
         <label>姓名包用名 <input id="name" maxlength="20" placeholder="留空则跳过"></label>
-        <label>简化动画 <input id="fast" type="checkbox" checked></label>
+        <label>简化动画 <input id="fast" type="checkbox"></label>
         <div class="actions"><button type="submit">开始连抽</button><button type="button" id="end" hidden>结束</button></div>
         <output role="status">开包上限填 0 可持续连抽</output>
       </form>
@@ -109,7 +109,10 @@
       if (saved && Number.isSafeInteger(saved.start) && saved.start >= 0 &&
           Number.isSafeInteger(saved.limit) && saved.limit >= 0 &&
           ['', 'UR', 'SSR'].includes(saved.rarity) && typeof saved.name === 'string' &&
-          typeof saved.active === 'boolean' && typeof saved.fast === 'boolean') return saved;
+          typeof saved.active === 'boolean') {
+        const { start, limit, rarity, name, active } = saved;
+        return { start, limit, rarity, name, active, fastOptIn: saved.fastOptIn === true };
+      }
     } catch {}
     return null;
   }
@@ -134,7 +137,7 @@
     persistRun();
     clearInterval(timer);
     timer = active ? setInterval(step, 150) : null;
-    document.documentElement.toggleAttribute(motionAttribute, Boolean(active && run.fast));
+    document.documentElement.toggleAttribute(motionAttribute, Boolean(active && run.fastOptIn));
     amount.disabled = rarity.disabled = name.disabled = fast.disabled = Boolean(run);
     toggle.textContent = active ? '暂停' : run ? '继续连抽' : '开始连抽';
     end.hidden = !run;
@@ -306,7 +309,7 @@
       const start = openedCount();
       if (!Number.isSafeInteger(limit) || limit < 0) return setStatus('请输入有效的开包上限');
       if (!Number.isSafeInteger(start) || start < 0) return setStatus('等待游戏载入');
-      run = { start, limit, rarity: rarity.value, name: name.value.trim(), fast: fast.checked, active: true };
+      run = { start, limit, rarity: rarity.value, name: name.value.trim(), fastOptIn: fast.checked, active: true };
     }
     ignoreRarityOn = byId('personName') ?? byId('personCard');
     setActive(true);
@@ -321,7 +324,7 @@
     amount.value = run.limit;
     rarity.value = run.rarity;
     name.value = run.name;
-    fast.checked = run.fast;
+    fast.checked = run.fastOptIn;
     setActive(run.active);
     if (run.active) step();
     else setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);

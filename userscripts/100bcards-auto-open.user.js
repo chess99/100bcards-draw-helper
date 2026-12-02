@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         100B Cards 自动开包
 // @namespace    https://100bcards.com/
-// @version      1.0.0
+// @version      1.3.0
 // @description  自动开包、翻卡、领取等级宝箱和市场免费包。市场补货后继续。
 // @match        https://100bcards.com/
 // @run-at       document-start
@@ -21,6 +21,7 @@
   let running = false;
   let timer = 0;
   let toggle;
+  let fastToggle;
   let status;
   let previousView = '';
   let homeReadyAt = 0;
@@ -35,7 +36,7 @@
     if (media.media !== '(prefers-reduced-motion: reduce)') return media;
     return new Proxy(media, {
       get(target, property) {
-        if (property === 'matches') return running || target.matches;
+        if (property === 'matches') return Boolean(running && fastToggle?.checked) || target.matches;
         const value = Reflect.get(target, property, target);
         return typeof value === 'function' ? value.bind(target) : value;
       },
@@ -181,9 +182,12 @@
     const style = document.createElement('style');
     style.textContent = `
       #cards-auto-open{position:fixed;z-index:2147483640;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));display:flex;align-items:flex-end;gap:5px;flex-direction:column;font:600 12px/1.4 system-ui,sans-serif}
-      #cards-auto-open button,#cards-auto-open output{border:1px solid #8590b166;border-radius:7px;background:#222a45;color:#fff;padding:6px 9px}
+      #cards-auto-open button,#cards-auto-open output,#cards-auto-open label{border:1px solid #8590b166;border-radius:7px;background:#222a45;color:#fff;padding:6px 9px}
       #cards-auto-open button{cursor:pointer}
       #cards-auto-open button[aria-pressed='true']{background:#304880}
+      #cards-auto-open .auto-open-controls{display:flex;align-items:stretch;gap:5px}
+      #cards-auto-open label{display:flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer}
+      #cards-auto-open input{margin:0}
       #cards-auto-open output[hidden]{display:none}
     `;
     document.head.append(style);
@@ -191,9 +195,16 @@
     panel.id = 'cards-auto-open';
     toggle = document.createElement('button');
     toggle.type = 'button';
+    fastToggle = document.createElement('input');
+    fastToggle.type = 'checkbox';
+    const speedOption = document.createElement('label');
+    speedOption.append(fastToggle, '简化动画');
+    const controls = document.createElement('div');
+    controls.className = 'auto-open-controls';
+    controls.append(speedOption, toggle);
     status = document.createElement('output');
     status.setAttribute('aria-live', 'off');
-    panel.append(toggle, status);
+    panel.append(controls, status);
     document.body.append(panel);
     toggle.addEventListener('click', () => setRunning(!running));
     document.addEventListener('visibilitychange', () => schedule(0));
