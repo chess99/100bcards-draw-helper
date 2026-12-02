@@ -135,3 +135,5 @@ git push origin v1.9.1
 ```
 
 [Release 工作流](.github/workflows/release.yml) 会校验 tag 版本，并自动将解压安装 ZIP 与油猴脚本上传至同名 GitHub Release；Chrome 网上应用店更新可上传本地生成的 `-chrome-web-store.zip`。
+
+如果 tag 已推送但没有出现运行记录，在 GitHub 的 **Actions → Release → Run workflow** 中选择 `main`，填入已有 tag（如 `v1.9.1`）。工作流会从该 tag 对应的提交打包。
