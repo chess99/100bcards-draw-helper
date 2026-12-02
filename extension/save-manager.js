@@ -99,6 +99,7 @@ const cards100bSave = (() => {
       <style>
         #saveDialog {
           box-sizing: border-box;
+          pointer-events: auto;
           width: min(430px, calc(100vw - 24px));
           max-height: calc(100dvh - 24px);
           overflow: auto;
