@@ -954,6 +954,15 @@
     setStatus('正在发放并刷新', opened);
   });
 
+  function restoreBlockReason() {
+    if (view() === 'result' || byId('pouch')?.getAttribute('aria-busy') === 'true' ||
+        byId('stage')?.matches('.opening, .swapping') || document.body.classList.contains('chest-collecting') ||
+        byId('dialog')?.open || isVisible(byId('levelDialog')) || isVisible(byId('levelBlock'))) {
+      return '请先结束当前开包或结算动画后再恢复';
+    }
+    return '';
+  }
+
   cards100bSave.mount(panel, panel.getElementById('manageSave'), {
     sync: cards100bSync,
     onOpen() {
@@ -962,12 +971,10 @@
         setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
       }
     },
+    checkRestoreReady: restoreBlockReason,
     beforeRestore() {
-      if (view() !== 'home' || byId('pouch')?.getAttribute('aria-busy') === 'true' ||
-          byId('stage')?.matches('.opening, .swapping') || document.body.classList.contains('chest-collecting') ||
-          byId('dialog')?.open || isVisible(byId('levelDialog')) || isVisible(byId('levelBlock'))) {
-        throw new Error('请先回到游戏主页并等当前结算完成');
-      }
+      const reason = restoreBlockReason();
+      if (reason) throw new Error(reason);
     },
     onRestored() {
       run = null;
