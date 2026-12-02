@@ -1,6 +1,6 @@
 {
   "name": "100bcards-draw-helper",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "private": true,
   "description": "100B Cards 连抽助手（单一源码同时打包为浏览器扩展与油猴脚本）",
   "homepage": "https://chromewebstore.google.com/detail/ikikklokbpedclkokjddnggjhbccjfdj",

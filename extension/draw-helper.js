@@ -314,7 +314,7 @@
             <label class="field">开包上限 <input id="amount" type="number" min="0" step="1" value="0" title="0 表示不限" required></label>
             <label class="field">遇到稀有卡 <select id="rarity">
               <option value="">继续开包</option>
-              <option value="UR">UR 时暂停</option>
+              <option value="UR" selected>UR 时暂停</option>
               <option value="SSR">SSR 及以上时暂停</option>
             </select></label>
             <label class="field">姓名包用名 <input id="name" maxlength="20" placeholder="留空则跳过"></label>
