@@ -102,8 +102,10 @@
   const grantBtn = panel.getElementById('grantBtn');
   const status = form.querySelector('output');
   const sessionKey = '100bcards-draw-helper:run:v1';
-  const storeKey = 'human-archive-pixel-2';
   const refreshEvent = '100bcards-helper:refresh-market';
+  const grantEvent = '100bcards-helper:grant';
+  const grantReqAttr = 'data-100bcards-helper-grant';
+  const grantResAttr = 'data-100bcards-helper-grant-result';
   const motionAttribute = 'data-100bcards-helper-fast';
   const looksLikeNamePack = key => /^(past|namesake):/.test(key ?? '');
 
@@ -368,30 +370,28 @@
   });
   grantBtn.addEventListener('click', () => {
     const opened = run ? Math.max(0, openedCount() - run.start) || 0 : 0;
-    const raw = localStorage.getItem(storeKey);
-    if (!raw) return setStatus('未找到本地存档，请先手动开1包', opened);
-    try {
-      const data = JSON.parse(raw);
-      if (!data || typeof data !== 'object') return setStatus('存档格式异常', opened);
-      if (data.market && Number.isFinite(data.market.baseAt) && data.market.baseAt > Date.now()) {
-        data.market.baseAt = 0;
-      }
-      const [kind, packKey, rawCount] = grantPreset.value.split('|');
-      const count = Number(rawCount);
-      if (kind === 'packs') {
-        if (!data.packs || typeof data.packs !== 'object') data.packs = {};
-        const prev = Number.isSafeInteger(data.packs[packKey]) && data.packs[packKey] > 0 ? data.packs[packKey] : 0;
-        data.packs[packKey] = prev + count;
-        data.currentPack = packKey;
-      } else if (kind === 'chests') {
-        const prev = Number.isSafeInteger(data.chests) && data.chests >= 0 ? data.chests : 0;
-        data.chests = prev + count;
-      }
-      localStorage.setItem(storeKey, JSON.stringify(data));
-      location.reload();
-    } catch {
-      setStatus('读取或写入存档失败', opened);
+    if (byId('pouch')?.getAttribute('aria-busy') === 'true' ||
+        byId('stage')?.matches('.opening, .swapping') ||
+        document.body.classList.contains('chest-collecting') ||
+        isVisible(byId('levelBlock'))) {
+      return setStatus('请等当前结算完成后再发放', opened);
     }
+    clearInterval(timer);
+    timer = null;
+    const [kind, packKey, rawCount] = grantPreset.value.split('|');
+    const root = document.documentElement;
+    root.setAttribute(grantReqAttr, JSON.stringify({ kind, packKey, count: Number(rawCount) }));
+    document.dispatchEvent(new Event(grantEvent));
+    const rawResult = root.getAttribute(grantResAttr);
+    root.removeAttribute(grantResAttr);
+    let result = null;
+    try { result = rawResult ? JSON.parse(rawResult) : null; } catch {}
+    if (!result?.ok) {
+      if (run?.active) timer = setInterval(step, 150);
+      return setStatus(result?.error || '发放失败', opened);
+    }
+    grantBtn.disabled = true;
+    setStatus('正在发放并刷新', opened);
   });
   document.addEventListener('visibilitychange', step);
 

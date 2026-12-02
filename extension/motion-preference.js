@@ -21,25 +21,37 @@
   const STORE_KEY = 'human-archive-pixel-2';
   const SHELF_INTERVAL = 15 * 60 * 1000;
   const REFRESH_EVENT = '100bcards-helper:refresh-market';
+  const GRANT_EVENT = '100bcards-helper:grant';
+  const GRANT_REQ_ATTR = 'data-100bcards-helper-grant';
+  const GRANT_RES_ATTR = 'data-100bcards-helper-grant-result';
   const PACK_KEY_RE = /^[a-zA-Z]+:(1|3|5|10)$/;
 
   const realNow = Date.now.bind(Date);
   let timeOffsetMs = 0;
+  let reloadingForSaveEdit = false;
 
   Date.now = function () {
     return realNow() + timeOffsetMs;
   };
 
+  function translateBaseAt(baseAt, now) {
+    return Math.max(0, Math.min(now, baseAt - timeOffsetMs));
+  }
+
   const nativeSetItem = Storage.prototype.setItem;
   Storage.prototype.setItem = function (key, value) {
-    if (this === window.localStorage && key === STORE_KEY && timeOffsetMs > 0 && typeof value === 'string') {
-      try {
-        const data = JSON.parse(value);
-        if (data?.market && Number.isFinite(data.market.baseAt) && data.market.baseAt > realNow()) {
-          data.market.baseAt = 0;
-          value = JSON.stringify(data);
-        }
-      } catch {}
+    if (this === window.localStorage && key === STORE_KEY) {
+      if (reloadingForSaveEdit) return;
+      if (timeOffsetMs > 0 && typeof value === 'string') {
+        try {
+          const data = JSON.parse(value);
+          const now = realNow();
+          if (data?.market && Number.isFinite(data.market.baseAt) && data.market.baseAt > now) {
+            data.market.baseAt = translateBaseAt(data.market.baseAt, now);
+            value = JSON.stringify(data);
+          }
+        } catch {}
+      }
     }
     return nativeSetItem.call(this, key, value);
   };
@@ -90,10 +102,16 @@
   }
 
   function writeRawSave(data) {
-    if (data?.market && Number.isFinite(data.market.baseAt) && data.market.baseAt > realNow()) {
-      data.market.baseAt = 0;
+    const now = realNow();
+    if (data?.market && Number.isFinite(data.market.baseAt) && data.market.baseAt > now) {
+      data.market.baseAt = translateBaseAt(data.market.baseAt, now);
     }
     nativeSetItem.call(localStorage, STORE_KEY, JSON.stringify(data));
+  }
+
+  function triggerReload() {
+    reloadingForSaveEdit = true;
+    location.reload();
   }
 
   function refreshMarket(steps = 1) {
@@ -122,7 +140,7 @@
     data.packs[packKey] = prev + count;
     data.currentPack = packKey;
     writeRawSave(data);
-    if (reload !== false) location.reload();
+    if (reload !== false) triggerReload();
     return { ok: true, packKey, total: data.packs[packKey] };
   }
 
@@ -137,7 +155,7 @@
     const prev = Number.isSafeInteger(data.chests) && data.chests >= 0 ? data.chests : 0;
     data.chests = prev + count;
     writeRawSave(data);
-    if (reload !== false) location.reload();
+    if (reload !== false) triggerReload();
     return { ok: true, chests: data.chests };
   }
 
@@ -153,7 +171,7 @@
       data.market.baseAt = 0;
     }
     writeRawSave(data);
-    if (reload !== false) location.reload();
+    if (reload !== false) triggerReload();
     return { ok: true };
   }
 
@@ -162,6 +180,22 @@
   }
 
   document.addEventListener(REFRESH_EVENT, () => refreshMarket(1));
+  document.addEventListener(GRANT_EVENT, () => {
+    const root = document.documentElement;
+    const raw = root.getAttribute(GRANT_REQ_ATTR);
+    root.removeAttribute(GRANT_REQ_ATTR);
+    let result;
+    try {
+      const req = JSON.parse(raw || '{}');
+      if (req.kind === 'packs') result = addPacks(req.packKey, req.count, false);
+      else if (req.kind === 'chests') result = addChests(req.count, false);
+      else result = { ok: false, error: '无效的发放类型' };
+    } catch {
+      result = { ok: false, error: '发放参数异常' };
+    }
+    root.setAttribute(GRANT_RES_ATTR, JSON.stringify(result));
+    if (result?.ok) triggerReload();
+  });
 
   window.cards100b = Object.freeze({
     refreshMarket,
