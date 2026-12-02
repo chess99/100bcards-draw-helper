@@ -5,6 +5,15 @@
   const panelId = 'draw-helper-100b';
   if (location.origin !== 'https://100bcards.com' || byId(panelId) || !byId('pouch')) return;
 
+  const ICONS = {
+    save: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h9l3 3v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><path d="M6.5 3.5v4.5h6V3.5"/><path d="M6.5 17.5v-5h7v5"/></svg>',
+    minimize: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 10.5h11"/></svg>',
+    hide: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10s2.8-4.8 7.5-4.8 7.5 4.8 7.5 4.8-2.8 4.8-7.5 4.8S2.5 10 2.5 10Z"/><circle cx="10" cy="10" r="2.2"/><path d="M3.5 16.5 16.5 3.5"/></svg>',
+    play: '<svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 4.2 15.5 10 6 15.8V4.2Z"/></svg>',
+    pause: '<svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="5" y="4.5" width="3.5" height="11" rx="1"/><rect x="11.5" y="4.5" width="3.5" height="11" rx="1"/></svg>',
+    expand: '<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12 4.5-4.5 4.5 4.5"/></svg>',
+  };
+
   const host = document.createElement('div');
   host.id = panelId;
   const panel = host.attachShadow({ mode: 'open' });
@@ -13,114 +22,347 @@
       :host {
         all: initial;
         position: fixed;
+        inset: 0;
         z-index: 1000;
-        right: max(16px, env(safe-area-inset-right));
-        --dock-offset: max(82px, calc(env(safe-area-inset-bottom) + 64px));
-        bottom: var(--dock-offset);
-        width: max-content;
+        pointer-events: none;
         color-scheme: light;
-        font: 14px/1.45 system-ui, sans-serif;
+        font: 13.5px/1.45 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
         color: #26201c;
       }
-      :host([hidden]) { display: none; }
-      details {
-        width: max-content;
-        max-width: calc(100vw - 32px);
-        margin-left: auto;
+      [hidden] { display: none !important; }
+      *, *::before, *::after { box-sizing: border-box; }
+      input, select, button { font: inherit; color: inherit; }
+
+      .panel-shell {
+        position: fixed;
+        pointer-events: auto;
         background: #fffbf3;
         border: 1px solid #dacbb9;
-        border-radius: 12px;
-        box-shadow: 0 4px 20px #30201633;
+        border-radius: 14px;
+        box-shadow: 0 8px 28px rgba(48, 32, 22, 0.22);
+        user-select: none;
+        transition: box-shadow 0.16s ease;
       }
-      summary { padding: 8px 66px 8px 12px; cursor: pointer; font-weight: 650; }
-      form {
-        display: grid;
-        gap: 9px;
-        width: min(240px, calc(100vw - 56px));
-        max-height: max(0px, calc(100dvh - var(--dock-offset) - 56px));
-        overflow-y: auto;
-        padding: 5px 12px 12px;
+      .panel-shell.is-pill { border-radius: 999px; }
+      .panel-shell.dragging {
+        box-shadow: 0 14px 36px rgba(48, 32, 22, 0.30);
+        opacity: 0.96;
       }
-      label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      input, select, button { font: inherit; }
-      input:not([type="checkbox"]), select { box-sizing: border-box; width: 124px; min-height: 30px; }
-      .actions { display: flex; gap: 6px; }
-      button {
-        flex: 1;
-        min-height: 34px;
-        color: white;
-        background: #733b27;
-        border: 0;
-        border-radius: 6px;
-        cursor: pointer;
+
+      .expanded-view {
+        width: min(264px, calc(100vw - 24px));
+        display: flex;
+        flex-direction: column;
       }
-      .panel-tools { position: absolute; top: 4px; right: 4px; display: flex; }
-      .panel-tools button {
+
+      .panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 8px 8px 8px 12px;
+        border-bottom: 1px solid #eee2d3;
+        border-radius: 14px 14px 0 0;
+        background: #fbf3e7;
+        cursor: grab;
+        touch-action: none;
+        outline: none;
+      }
+      .panel-header:active, .panel-shell.dragging .panel-header,
+      .pill-view:active, .panel-shell.dragging .pill-view { cursor: grabbing; }
+      .panel-header:focus-visible, .pill-view:focus-visible,
+      .icon-btn:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+        outline: 2px solid #9d5238;
+        outline-offset: 2px;
+      }
+
+      .title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .title-text {
+        font-weight: 700;
+        font-size: 13.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .status-dot {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #a79380;
+        transition: background-color 0.2s ease;
+      }
+      .panel-shell[data-state="active"] .status-dot {
+        background: #2e8b57;
+        box-shadow: 0 0 0 3px rgba(46, 139, 87, 0.22);
+        animation: pulse-dot 1.6s ease-in-out infinite;
+      }
+      .panel-shell[data-state="paused"] .status-dot {
+        background: #c97a16;
+        box-shadow: 0 0 0 3px rgba(201, 122, 22, 0.2);
+      }
+      @keyframes pulse-dot {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.18); opacity: 0.78; }
+      }
+
+      .header-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+      .icon-btn {
         display: grid;
         place-items: center;
         width: 28px;
+        height: 28px;
         min-height: 28px;
         padding: 0;
+        flex: none;
+        border: 0;
+        border-radius: 8px;
         background: transparent;
-        color: #573323;
+        color: #5a3c2c;
+        cursor: pointer;
       }
-      .panel-tools button:hover { background: #f0e5d7; }
-      #movePanel { cursor: grab; touch-action: none; }
-      #movePanel:active { cursor: grabbing; }
-      .grip {
-        width: 10px;
-        height: 15px;
-        background: radial-gradient(circle, currentColor 1px, transparent 1.5px) 0 0 / 5px 5px;
+      .icon-btn:hover { background: #ecdecb; color: #3d2418; }
+
+      form {
+        display: grid;
+        gap: 10px;
+        padding: 10px 12px 11px;
+        max-height: calc(100dvh - 108px);
+        overflow-y: auto;
+        user-select: text;
       }
-      #hidePanel { font-size: 19px; line-height: 1; }
-      button.secondary, #end { color: #573323; background: #f0e5d7; }
-      #end { flex: 0 0 58px; }
-      hr { border: 0; border-top: 1px solid #eadcc9; margin: 2px 0; }
+      .status-bar {
+        display: block;
+        padding: 6px 9px;
+        border-radius: 8px;
+        background: #f5ebdc;
+        border: 1px solid #eadcc9;
+        font-size: 12px;
+        color: #4d3527;
+        overflow-wrap: anywhere;
+      }
+
+      .actions { display: flex; gap: 6px; }
+      button.primary, button.secondary {
+        flex: 1;
+        min-height: 34px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: filter 0.12s ease, background-color 0.12s ease;
+      }
+      button.primary { color: #fff; background: #733b27; }
+      button.primary:hover:not(:disabled) { background: #623120; }
+      button.secondary { color: #573323; background: #f0e5d7; }
+      button.secondary:hover:not(:disabled) { background: #e6d7c3; }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
+      #end { flex: 0 0 60px; }
+
+      .section {
+        display: grid;
+        gap: 7px;
+        padding-top: 8px;
+        border-top: 1px solid #eee2d3;
+      }
+      label.field {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+      }
+      label.field input, label.field select {
+        width: 128px;
+        min-height: 30px;
+        padding: 3px 7px;
+        border: 1px solid #d7c7b4;
+        border-radius: 7px;
+        background: #fffdf9;
+      }
+      label.field input:disabled, label.field select:disabled {
+        background: #f3ece2;
+        color: #7c6b5d;
+      }
+
+      label.switch-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      input.switch {
+        appearance: none;
+        position: relative;
+        flex: none;
+        width: 36px;
+        height: 20px;
+        margin: 0;
+        border-radius: 999px;
+        background: #d7c7b4;
+        cursor: pointer;
+        transition: background-color 0.18s ease;
+      }
+      input.switch::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fffdf9;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+        transition: transform 0.18s ease;
+      }
+      input.switch:checked { background: #733b27; }
+      input.switch:checked::after { transform: translateX(16px); }
+
       .grant-row { display: flex; gap: 6px; }
-      .grant-row select { flex: 1; width: auto; min-width: 0; }
-      .grant-row button { flex: 0 0 58px; }
-      output { font-size: 12px; overflow-wrap: anywhere; }
+      .grant-row select {
+        flex: 1;
+        min-width: 0;
+        min-height: 32px;
+        padding: 3px 6px;
+        border: 1px solid #d7c7b4;
+        border-radius: 7px;
+        background: #fffdf9;
+      }
+      .grant-row button { flex: 0 0 60px; min-height: 32px; }
+
+      .footer-hint {
+        font-size: 11px;
+        color: #846f5e;
+        text-align: center;
+        letter-spacing: 0.01em;
+      }
+
+      .pill-view {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 6px 5px 11px;
+        border-radius: 999px;
+        background: #fffbf3;
+        cursor: grab;
+        touch-action: none;
+        outline: none;
+      }
+      .pill-label {
+        font-weight: 700;
+        font-size: 13px;
+        white-space: nowrap;
+        padding-right: 2px;
+      }
+      .pill-btn {
+        width: 26px;
+        height: 26px;
+        min-height: 26px;
+        border-radius: 50%;
+        background: #f0e5d7;
+      }
+      .pill-btn:hover { background: #e3d2bd; }
+      .pill-btn.play { background: #733b27; color: #fff; }
+      .pill-btn.play:hover { background: #623120; }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        pointer-events: none;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: rgba(46, 31, 23, 0.93);
+        color: #fffbf3;
+        font-size: 12.5px;
+        font-weight: 500;
+        box-shadow: 0 6px 20px rgba(30, 18, 12, 0.28);
+        max-width: calc(100vw - 32px);
+        text-align: center;
+      }
     </style>
-    <details>
-      <summary>连抽助手</summary>
-      <form>
-        <label>开包上限 <input id="amount" type="number" min="0" step="1" value="0" title="0 表示不限" required></label>
-        <label>遇到稀有卡 <select id="rarity">
-          <option value="">继续开包</option>
-          <option value="UR">UR 时暂停</option>
-          <option value="SSR">SSR 及以上时暂停</option>
-        </select></label>
-        <label>姓名包用名 <input id="name" maxlength="20" placeholder="留空则跳过"></label>
-        <label>简化动画 <input id="fast" type="checkbox" checked></label>
-        <label>自动刷新市场 <input id="restock" type="checkbox" checked></label>
-        <div class="actions"><button type="submit">开始连抽</button><button type="button" id="end" hidden>结束</button></div>
-        <hr>
-        <button type="button" id="refreshMarket" class="secondary">立即刷新市场</button>
-        <div class="grant-row">
-          <select id="grantPreset" aria-label="快速发放">
-            <option value="packs|goldFamous:1|10">黄金名人包 ×10</option>
-            <option value="packs|mega:10|10">超大稀有包 ×10</option>
-            <option value="packs|superRare:1|10">超稀有包 ×10</option>
-            <option value="packs|gold:1|10">黄金包 ×10</option>
-            <option value="chests||10">等级宝箱 ×10</option>
-            <option value="packs|base:1|50">基础包 ×50</option>
-          </select>
-          <button type="button" id="grantBtn" class="secondary">发放</button>
+
+    <div class="panel-shell" id="panelShell" data-state="idle">
+      <div class="expanded-view" id="expandedView">
+        <div class="panel-header" id="panelHeader" tabindex="0" role="region" aria-label="连抽助手标题栏（可拖动或双击收起）">
+          <div class="title-wrap">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span class="title-text" id="panelTitle">连抽助手</span>
+          </div>
+          <div class="header-tools">
+            <button type="button" class="icon-btn" id="manageSave" data-no-drag aria-label="存档管理" title="存档管理">${ICONS.save}</button>
+            <button type="button" class="icon-btn" id="collapsePanel" data-no-drag aria-label="收起为悬浮条" title="收起为悬浮条（双击标题栏）">${ICONS.minimize}</button>
+            <button type="button" class="icon-btn" id="hidePanel" data-no-drag aria-label="隐藏连抽助手" aria-keyshortcuts="Alt+H" title="隐藏面板（Alt+H）">${ICONS.hide}</button>
+          </div>
         </div>
-        <button type="button" id="manageSave" class="secondary">存档</button>
-        <output role="status">开包上限填 0 可持续连抽</output>
-      </form>
-    </details>
-    <div class="panel-tools">
-      <button type="button" id="movePanel" aria-label="移动面板" title="拖动面板或用方向键移动"><span class="grip" aria-hidden="true"></span></button>
-      <button type="button" id="hidePanel" aria-label="隐藏连抽助手" aria-keyshortcuts="Alt+Shift+H" title="隐藏连抽助手（Alt+Shift+H）">−</button>
-    </div>`;
+        <form>
+          <output class="status-bar" id="statusBar" role="status">开包上限填 0 可持续连抽</output>
+          <div class="actions">
+            <button type="submit" class="primary" title="开始或暂停连抽（Alt+S）">开始连抽</button>
+            <button type="button" id="end" class="secondary" hidden>结束</button>
+          </div>
+          <div class="section">
+            <label class="field">开包上限 <input id="amount" type="number" min="0" step="1" value="0" title="0 表示不限" required></label>
+            <label class="field">遇到稀有卡 <select id="rarity">
+              <option value="">继续开包</option>
+              <option value="UR">UR 时暂停</option>
+              <option value="SSR">SSR 及以上时暂停</option>
+            </select></label>
+            <label class="field">姓名包用名 <input id="name" maxlength="20" placeholder="留空则跳过"></label>
+            <label class="switch-row"><span>简化动画</span><input id="fast" class="switch" type="checkbox" checked></label>
+            <label class="switch-row"><span>自动刷新市场</span><input id="restock" class="switch" type="checkbox" checked></label>
+          </div>
+          <div class="section">
+            <button type="button" id="refreshMarket" class="secondary" title="立即刷新市场（Alt+R）">立即刷新市场</button>
+            <div class="grant-row">
+              <select id="grantPreset" aria-label="快速发放">
+                <option value="packs|goldFamous:1|10">黄金名人包 ×10</option>
+                <option value="packs|mega:10|10">超大稀有包 ×10</option>
+                <option value="packs|superRare:1|10">超稀有包 ×10</option>
+                <option value="packs|gold:1|10">黄金包 ×10</option>
+                <option value="chests||10">等级宝箱 ×10</option>
+                <option value="packs|base:1|50">基础包 ×50</option>
+              </select>
+              <button type="button" id="grantBtn" class="secondary">发放</button>
+            </div>
+          </div>
+          <div class="footer-hint">Alt+H 显隐 · Alt+S 启停 · 拖标题栏移位</div>
+        </form>
+      </div>
+
+      <div class="pill-view" id="pillView" tabindex="0" role="button" aria-label="展开连抽助手面板" hidden>
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="pill-label" id="pillLabel">连抽助手</span>
+        <button type="button" class="icon-btn pill-btn play" id="pillToggle" data-no-drag aria-label="开始或暂停连抽" title="开始或暂停（Alt+S）">${ICONS.play}</button>
+        <button type="button" class="icon-btn pill-btn" id="pillExpand" data-no-drag aria-label="展开面板" title="展开面板">${ICONS.expand}</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>`;
   document.body.append(host);
 
-  const form = panel.querySelector('form');
-  const summary = panel.querySelector('summary');
-  const movePanel = panel.getElementById('movePanel');
+  const panelShell = panel.getElementById('panelShell');
+  const expandedView = panel.getElementById('expandedView');
+  const pillView = panel.getElementById('pillView');
+  const panelHeader = panel.getElementById('panelHeader');
+  const panelTitle = panel.getElementById('panelTitle');
+  const pillLabel = panel.getElementById('pillLabel');
+  const pillToggle = panel.getElementById('pillToggle');
+  const pillExpand = panel.getElementById('pillExpand');
+  const collapsePanel = panel.getElementById('collapsePanel');
   const hidePanel = panel.getElementById('hidePanel');
+  const toastEl = panel.getElementById('toast');
+
+  const form = panel.querySelector('form');
   const amount = panel.getElementById('amount');
   const rarity = panel.getElementById('rarity');
   const name = panel.getElementById('name');
@@ -131,17 +373,24 @@
   const refreshMarketBtn = panel.getElementById('refreshMarket');
   const grantPreset = panel.getElementById('grantPreset');
   const grantBtn = panel.getElementById('grantBtn');
-  const status = form.querySelector('output');
+  const status = panel.getElementById('statusBar');
+
   const sessionKey = '100bcards-draw-helper:run:v1';
+  const uiKey = '100bcards-draw-helper:ui:v2';
   const refreshEvent = '100bcards-helper:refresh-market';
   const grantEvent = '100bcards-helper:grant';
   const grantReqAttr = 'data-100bcards-helper-grant';
   const grantResAttr = 'data-100bcards-helper-grant-result';
   const motionAttribute = 'data-100bcards-helper-fast';
   const looksLikeNamePack = key => /^(past|namesake):/.test(key ?? '');
+  const hasExtensionAction = Boolean(globalThis.chrome?.runtime?.id);
+  const MARGIN = 12;
+  const DEFAULT_POS = { anchorX: 'right', anchorY: 'bottom', offsetX: 16, offsetY: 82 };
 
   let run = restoreRun();
+  let uiState = restoreUiState();
   let timer = null;
+  let toastTimer = 0;
   let currentView = null;
   let homeReadyAt = 0;
   let drawRetryAt = 0;
@@ -150,7 +399,8 @@
   let requestedMarket = false;
   let skippedNamePack = false;
   let ignoreRarityOn = null;
-  let dragOffset = null;
+  let dragState = null;
+  let justDragged = false;
 
   const isVisible = element => Boolean(element?.getClientRects().length);
   const canClick = element => isVisible(element) && !element.disabled &&
@@ -163,24 +413,111 @@
   };
   const view = () => ['home', 'result', 'market'].find(key => isVisible(byId(key + 'View')));
 
-  function placePanel(left, top) {
-    const { width, height } = host.getBoundingClientRect();
-    const maxLeft = Math.max(0, document.documentElement.clientWidth - width);
-    const maxTop = Math.max(0, window.innerHeight - height);
-    host.style.left = `${Math.max(0, Math.min(left, maxLeft))}px`;
-    host.style.top = `${Math.max(0, Math.min(top, maxTop))}px`;
-    host.style.right = host.style.bottom = 'auto';
+  function restoreUiState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(uiKey));
+      if (saved && typeof saved === 'object') {
+        const anchorX = saved.anchorX === 'left' ? 'left' : 'right';
+        const anchorY = saved.anchorY === 'top' ? 'top' : 'bottom';
+        const offsetX = Number.isFinite(saved.offsetX) ? Math.max(MARGIN, saved.offsetX) : DEFAULT_POS.offsetX;
+        const offsetY = Number.isFinite(saved.offsetY) ? Math.max(MARGIN, saved.offsetY) : DEFAULT_POS.offsetY;
+        return { collapsed: saved.collapsed === true, anchorX, anchorY, offsetX, offsetY, customPos: saved.customPos === true };
+      }
+    } catch {}
+    return { collapsed: false, ...DEFAULT_POS, customPos: false };
   }
 
-  function keepPanelOnScreen() {
-    if (!host.style.left || host.hidden) return;
-    const { left, top } = host.getBoundingClientRect();
-    placePanel(left, top);
+  function persistUiState() {
+    try {
+      if (!uiState.collapsed && !uiState.customPos) {
+        localStorage.removeItem(uiKey);
+      } else {
+        localStorage.setItem(uiKey, JSON.stringify(uiState));
+      }
+    } catch {}
+  }
+
+  function showToast(message) {
+    if (!message) return;
+    toastEl.textContent = message;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2800);
+  }
+
+  function viewportBounds() {
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = window.innerHeight;
+    const { width, height } = panelShell.getBoundingClientRect();
+    return {
+      vw,
+      vh,
+      width,
+      height,
+      maxX: Math.max(MARGIN, vw - width - MARGIN),
+      maxY: Math.max(MARGIN, vh - height - MARGIN),
+    };
+  }
+
+  function applyAnchoredPosition() {
+    if (panelShell.hidden) return;
+    const { maxX, maxY } = viewportBounds();
+    const x = Math.max(MARGIN, Math.min(uiState.offsetX, maxX));
+    const y = Math.max(MARGIN, Math.min(uiState.offsetY, maxY));
+    uiState.offsetX = x;
+    uiState.offsetY = y;
+
+    panelShell.style.left = uiState.anchorX === 'left' ? `${x}px` : 'auto';
+    panelShell.style.right = uiState.anchorX === 'right' ? `${x}px` : 'auto';
+    panelShell.style.top = uiState.anchorY === 'top' ? `${y}px` : 'auto';
+    panelShell.style.bottom = uiState.anchorY === 'bottom' ? `${y}px` : 'auto';
+  }
+
+  function setFloatingPosition(left, top) {
+    const { vw, vh, width, height } = viewportBounds();
+    const maxLeft = Math.max(MARGIN, vw - width - MARGIN);
+    const maxTop = Math.max(MARGIN, vh - height - MARGIN);
+    const clampedLeft = Math.max(MARGIN, Math.min(left, maxLeft));
+    const clampedTop = Math.max(MARGIN, Math.min(top, maxTop));
+    panelShell.style.left = `${clampedLeft}px`;
+    panelShell.style.top = `${clampedTop}px`;
+    panelShell.style.right = 'auto';
+    panelShell.style.bottom = 'auto';
+    return { left: clampedLeft, top: clampedTop };
+  }
+
+  function commitQuadrantFromRect(rect) {
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = window.innerHeight;
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    uiState.anchorX = centerX < vw / 2 ? 'left' : 'right';
+    uiState.anchorY = centerY < vh / 2 ? 'top' : 'bottom';
+    uiState.offsetX = uiState.anchorX === 'left' ? rect.left : vw - rect.right;
+    uiState.offsetY = uiState.anchorY === 'top' ? rect.top : vh - rect.bottom;
+    uiState.customPos = true;
+    applyAnchoredPosition();
+    persistUiState();
+  }
+
+  function setCollapsed(collapsed) {
+    uiState.collapsed = Boolean(collapsed);
+    expandedView.hidden = uiState.collapsed;
+    pillView.hidden = !uiState.collapsed;
+    panelShell.classList.toggle('is-pill', uiState.collapsed);
+    persistUiState();
+    applyAnchoredPosition();
   }
 
   function togglePanelVisibility() {
-    host.hidden = !host.hidden;
-    if (!host.hidden) keepPanelOnScreen();
+    panelShell.hidden = !panelShell.hidden;
+    if (panelShell.hidden) {
+      showToast(`连抽助手已隐藏 · 按 Alt+H${hasExtensionAction ? ' 或点扩展图标' : ''}恢复`);
+    } else {
+      toastEl.hidden = true;
+      clearTimeout(toastTimer);
+      applyAnchoredPosition();
+    }
   }
 
   function restoreRun() {
@@ -204,12 +541,21 @@
     } catch {}
   }
 
+  function updateVisualState(opened = 0) {
+    const state = run?.active ? 'active' : run ? 'paused' : 'idle';
+    const heading = run?.active ? `连抽中 · ${opened}` : run ? `已暂停 · ${opened}` : '连抽助手';
+    if (panelShell.dataset.state !== state) panelShell.dataset.state = state;
+    if (panelTitle.textContent !== heading) panelTitle.textContent = heading;
+    if (pillLabel.textContent !== heading) pillLabel.textContent = heading;
+    pillToggle.innerHTML = run?.active ? ICONS.pause : ICONS.play;
+    pillToggle.setAttribute('aria-label', run?.active ? '暂停连抽' : run ? '继续连抽' : '开始连抽');
+  }
+
   function setStatus(message, opened = 0) {
     const progress = run?.limit ? `已开 ${opened} / ${run.limit} 包` : `已开 ${opened} 包`;
     const text = message ? `${message} · ${progress}` : progress;
-    const heading = run?.active ? `连抽中 · ${opened}` : '连抽助手';
     if (status.textContent !== text) status.textContent = text;
-    if (summary.textContent !== heading) summary.textContent = heading;
+    updateVisualState(opened);
   }
 
   function setActive(active) {
@@ -221,13 +567,14 @@
     amount.disabled = rarity.disabled = name.disabled = Boolean(run);
     toggle.textContent = active ? '暂停' : run ? '继续连抽' : '开始连抽';
     end.hidden = !run;
+    updateVisualState(run ? Math.max(0, openedCount() - run.start) || 0 : 0);
   }
 
   function finish(message, opened) {
     setStatus(message, opened);
     run = null;
     setActive(false);
-    summary.textContent = '连抽助手';
+    updateVisualState(opened);
   }
 
   function closeNameDialog(dialog, input, opened) {
@@ -389,60 +736,185 @@
     setStatus('回到游戏主页后继续', opened);
   }
 
-  form.addEventListener('submit', event => {
-    event.preventDefault();
+  function toggleAutoDraw(notifyIfHidden = false) {
     if (run?.active) {
       setActive(false);
-      return setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
+      setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
+      if (notifyIfHidden && panelShell.hidden) showToast('连抽已暂停');
+      return;
     }
     if (!run) {
       const limit = amount.valueAsNumber;
       const start = openedCount();
-      if (!Number.isSafeInteger(limit) || limit < 0) return setStatus('请输入有效的开包上限');
-      if (!Number.isSafeInteger(start) || start < 0) return setStatus('等待游戏载入');
+      if (!Number.isSafeInteger(limit) || limit < 0) {
+        setStatus('请输入有效的开包上限');
+        if (notifyIfHidden && panelShell.hidden) showToast('请输入有效的开包上限');
+        return;
+      }
+      if (!Number.isSafeInteger(start) || start < 0) {
+        setStatus('等待游戏载入');
+        if (notifyIfHidden && panelShell.hidden) showToast('等待游戏载入');
+        return;
+      }
       run = { start, limit, rarity: rarity.value, name: name.value.trim(), fastOptIn: fast.checked, restock: restock.checked, active: true };
     }
     ignoreRarityOn = byId('personName') ?? byId('personCard');
     setActive(true);
+    if (notifyIfHidden && panelShell.hidden) showToast('连抽已开始');
     step();
+  }
+
+  function triggerManualRefresh(notifyIfHidden = false) {
+    document.dispatchEvent(new Event(refreshEvent));
+    const opened = run ? Math.max(0, openedCount() - run.start) || 0 : 0;
+    setStatus('已触发市场刷新', opened);
+    if (notifyIfHidden && panelShell.hidden) showToast('已触发市场刷新');
+  }
+
+  function bindDragHandle(handle) {
+    handle.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0 || event.target.closest('[data-no-drag]')) return;
+      const rect = panelShell.getBoundingClientRect();
+      dragState = {
+        handle,
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startLeft: rect.left,
+        startTop: rect.top,
+        moved: false,
+      };
+      handle.setPointerCapture?.(event.pointerId);
+    });
+
+    handle.addEventListener('keydown', event => {
+      if (event.key === 'Home') {
+        event.preventDefault();
+        Object.assign(uiState, DEFAULT_POS, { customPos: false });
+        applyAnchoredPosition();
+        persistUiState();
+        showToast('面板位置已重置');
+        return;
+      }
+      const stepPx = event.shiftKey ? 48 : 16;
+      const offsets = { ArrowLeft: [-stepPx, 0], ArrowRight: [stepPx, 0], ArrowUp: [0, -stepPx], ArrowDown: [0, stepPx] };
+      const offset = offsets[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      const rect = panelShell.getBoundingClientRect();
+      setFloatingPosition(rect.left + offset[0], rect.top + offset[1]);
+      commitQuadrantFromRect(panelShell.getBoundingClientRect());
+    });
+  }
+
+  bindDragHandle(panelHeader);
+  bindDragHandle(pillView);
+
+  window.addEventListener('pointermove', event => {
+    if (dragState?.id !== event.pointerId) return;
+    const dx = event.clientX - dragState.startX;
+    const dy = event.clientY - dragState.startY;
+    if (!dragState.moved) {
+      if (Math.hypot(dx, dy) < 5) return;
+      dragState.moved = true;
+      panelShell.classList.add('dragging');
+    }
+    setFloatingPosition(dragState.startLeft + dx, dragState.startTop + dy);
+  }, true);
+
+  const stopDrag = event => {
+    if (dragState?.id !== event.pointerId) return;
+    const wasMoved = dragState.moved;
+    dragState = null;
+    panelShell.classList.remove('dragging');
+    if (wasMoved) {
+      justDragged = true;
+      setTimeout(() => { justDragged = false; }, 0);
+      commitQuadrantFromRect(panelShell.getBoundingClientRect());
+    }
+  };
+  window.addEventListener('pointerup', stopDrag, true);
+  window.addEventListener('pointercancel', stopDrag, true);
+  panelHeader.addEventListener('lostpointercapture', stopDrag);
+  pillView.addEventListener('lostpointercapture', stopDrag);
+
+  panelHeader.addEventListener('dblclick', event => {
+    if (event.target.closest('[data-no-drag]')) return;
+    setCollapsed(true);
+  });
+  collapsePanel.addEventListener('click', () => setCollapsed(true));
+  hidePanel.addEventListener('click', togglePanelVisibility);
+  pillExpand.addEventListener('click', () => setCollapsed(false));
+  pillToggle.addEventListener('click', () => toggleAutoDraw(false));
+  pillView.addEventListener('click', event => {
+    if (justDragged || event.target.closest('[data-no-drag]')) return;
+    setCollapsed(false);
+  });
+  pillView.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      setCollapsed(false);
+    }
+  });
+
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(applyAnchoredPosition).observe(panelShell);
+  }
+  window.addEventListener('resize', applyAnchoredPosition);
+
+  function getDeepActiveElement() {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    return active;
+  }
+
+  function isEditableElement(el) {
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    return ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+  }
+
+  window.addEventListener('keydown', event => {
+    if (event.isComposing || event.repeat) return;
+    if (panel.getElementById('saveDialog')?.open) return;
+
+    if (event.code === 'KeyH' && event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      togglePanelVisibility();
+      return;
+    }
+
+    if (isEditableElement(getDeepActiveElement())) return;
+
+    if (event.code === 'KeyS' && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleAutoDraw(true);
+      return;
+    }
+
+    if (event.code === 'KeyR' && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      triggerManualRefresh(true);
+    }
+  }, true);
+
+  globalThis.chrome?.runtime?.onMessage?.addListener(message => {
+    if (message?.type === '100bcards-helper:toggle-visibility') {
+      if (panel.getElementById('saveDialog')?.open) return;
+      togglePanelVisibility();
+    }
+  });
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    toggleAutoDraw(false);
   });
   end.addEventListener('click', () => {
     if (run) finish('已结束', Math.max(0, openedCount() - run.start) || 0);
   });
-  hidePanel.addEventListener('click', togglePanelVisibility);
-  movePanel.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    const { left, top } = host.getBoundingClientRect();
-    dragOffset = { id: event.pointerId, x: event.clientX - left, y: event.clientY - top };
-    movePanel.setPointerCapture(event.pointerId);
-  });
-  window.addEventListener('pointermove', event => {
-    if (dragOffset?.id !== event.pointerId) return;
-    placePanel(event.clientX - dragOffset.x, event.clientY - dragOffset.y);
-  }, true);
-  const stopDrag = event => {
-    if (dragOffset?.id === event.pointerId) dragOffset = null;
-  };
-  window.addEventListener('pointerup', stopDrag, true);
-  window.addEventListener('pointercancel', stopDrag, true);
-  movePanel.addEventListener('lostpointercapture', stopDrag);
-  movePanel.addEventListener('keydown', event => {
-    const offsets = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] };
-    const offset = offsets[event.key];
-    if (!offset) return;
-    event.preventDefault();
-    const { left, top } = host.getBoundingClientRect();
-    placePanel(left + offset[0], top + offset[1]);
-  });
-  new ResizeObserver(keepPanelOnScreen).observe(host);
-  window.addEventListener('resize', keepPanelOnScreen);
-  window.addEventListener('keydown', event => {
-    if (event.code !== 'KeyH' || !event.altKey || !event.shiftKey ||
-        event.ctrlKey || event.metaKey || event.isComposing) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!event.repeat) togglePanelVisibility();
-  }, true);
   fast.addEventListener('change', () => {
     if (!run) return;
     run.fastOptIn = fast.checked;
@@ -455,11 +927,7 @@
     persistRun();
     if (run.active) step();
   });
-  refreshMarketBtn.addEventListener('click', () => {
-    document.dispatchEvent(new Event(refreshEvent));
-    const opened = run ? Math.max(0, openedCount() - run.start) || 0 : 0;
-    setStatus('已触发市场刷新', opened);
-  });
+  refreshMarketBtn.addEventListener('click', () => triggerManualRefresh(false));
   grantBtn.addEventListener('click', () => {
     const opened = run ? Math.max(0, openedCount() - run.start) || 0 : 0;
     if (byId('pouch')?.getAttribute('aria-busy') === 'true' ||
@@ -485,6 +953,7 @@
     grantBtn.disabled = true;
     setStatus('正在发放并刷新', opened);
   });
+
   cards100bSave.mount(panel, panel.getElementById('manageSave'), {
     sync: cards100bSync,
     onOpen() {
@@ -515,5 +984,8 @@
     restock.checked = run.restock;
     setActive(false);
     setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
+  } else {
+    updateVisualState(0);
   }
+  setCollapsed(uiState.collapsed);
 })();
