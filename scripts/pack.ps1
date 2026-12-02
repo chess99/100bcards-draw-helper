@@ -25,6 +25,7 @@ if ($PSBoundParameters.ContainsKey('ReleaseTag') -and $ReleaseTag -cne "v$versio
 }
 
 $jsFiles = @(
+  if ($manifest.background.service_worker) { Join-Path $extDir $manifest.background.service_worker }
   $manifest.content_scripts | ForEach-Object { $_.js } | ForEach-Object { Join-Path $extDir $_ }
   Join-Path $repoRoot 'scripts\build-userscript.mjs'
 )
