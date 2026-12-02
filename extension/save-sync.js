@@ -6,7 +6,6 @@ const cards100bSync = (() => {
 
   const headerKey = '100bcards-save:v1';
   const chunkKey = index => `${headerKey}:${index}`;
-  const chunkSize = 8100;
   const maxChunks = 13;
   const MAGIC = [0x31, 0x42, 0x53, 0x02]; // "1BS\x02"
   const PACKED_ID_LIMIT = 137438953471n; // 2^37 - 1
@@ -347,7 +346,9 @@ const cards100bSync = (() => {
   }
 
   function itemByteLength(key, value) {
-    return key.length + textEncoder.encode(JSON.stringify(value)).length;
+    // Chromium escapes < when measuring chrome.storage.sync JSON quota.
+    const json = JSON.stringify(value).replace(/</g, '\\u003C');
+    return key.length + textEncoder.encode(json).length;
   }
 
   function totalStoredBytes(values) {
@@ -358,8 +359,31 @@ const cards100bSync = (() => {
     const packed = packBinary(snapshot);
     const compressed = await compressBytes(packed);
     const encoded = encodeBase91(compressed);
-    const count = Math.max(1, Math.ceil(encoded.length / chunkSize));
+    const totalQuota = storage.QUOTA_BYTES ?? 102400;
+    const itemQuota = storage.QUOTA_BYTES_PER_ITEM ?? 8192;
     const id = crypto.randomUUID();
+    const prefix = `${id}:`;
+    const values = {};
+    let count = 0;
+    for (let offset = 0; offset < encoded.length;) {
+      const key = chunkKey(count);
+      let remaining = itemQuota - itemByteLength(key, prefix);
+      let end = offset;
+      while (end < encoded.length) {
+        const cost = encoded[end] === '<' ? 6 : 1;
+        if (cost > remaining) break;
+        remaining -= cost;
+        end++;
+      }
+      if (end === offset) throw quotaError();
+      values[key] = prefix + encoded.slice(offset, end);
+      count++;
+      offset = end;
+    }
+
+    // Clear unused chunks in the same write as the new backup.
+    for (let index = count; index < maxChunks; index++) values[chunkKey(index)] = null;
+
     const header = {
       v: 2,
       id,
@@ -369,23 +393,11 @@ const cards100bSync = (() => {
       mode,
       curated: curated ?? null,
     };
-    const values = { [headerKey]: header };
-    const unusedKeys = [];
-    for (let index = 0; index < maxChunks; index++) {
-      if (index < count) {
-        values[chunkKey(index)] = `${id}:${encoded.slice(index * chunkSize, (index + 1) * chunkSize)}`;
-      } else {
-        unusedKeys.push(chunkKey(index));
-      }
-    }
+    values[headerKey] = header;
+    const bytes = totalStoredBytes(values);
+    const fits = count <= maxChunks && itemByteLength(headerKey, header) <= itemQuota && bytes <= totalQuota;
 
-    const totalQuota = storage.QUOTA_BYTES ?? 102400;
-    const itemQuota = storage.QUOTA_BYTES_PER_ITEM ?? 8192;
-    const itemSizes = Object.entries(values).map(([key, value]) => itemByteLength(key, value));
-    const bytes = itemSizes.reduce((sum, size) => sum + size, 0);
-    const fits = count <= maxChunks && itemSizes.every(size => size <= itemQuota) && bytes <= totalQuota;
-
-    return { fits, bytes, quota: totalQuota, count, values, unusedKeys, id, mode, curated };
+    return { fits, bytes, quota: totalQuota, count, values, id, mode, curated };
   }
 
   function buildCuratedSnapshot(snapshot, meta) {
@@ -504,9 +516,7 @@ const cards100bSync = (() => {
     const encoded = chunks.map(chunk => chunk.slice(prefix.length)).join('');
     if (await digest(encoded) !== hash) return { id, error: '同步备份校验失败' };
 
-    const activeValues = { [headerKey]: header };
-    for (let i = 0; i < count; i++) activeValues[chunkKey(i)] = chunks[i];
-    const bytes = totalStoredBytes(activeValues);
+    const bytes = totalStoredBytes(values);
 
     try {
       if (v === 2 && enc === 'b91') {
@@ -544,11 +554,10 @@ const cards100bSync = (() => {
       try {
         const { [headerKey]: current } = await storage.get(headerKey);
         if ((current?.id ?? null) !== expected) throw new Error(changedError);
-        if (payload.unusedKeys?.length) await storage.remove(payload.unusedKeys);
         await storage.set(payload.values);
       } catch (error) {
         if (error.message === changedError) throw error;
-        if (/quota_bytes/i.test(error.message)) throw quotaError();
+        if (/quota_?bytes/i.test(error.message)) throw quotaError();
         throw new Error('无法保存到浏览器同步存储，请稍后重试或导出备份');
       }
     }
