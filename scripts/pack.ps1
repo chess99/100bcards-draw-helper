@@ -16,9 +16,8 @@ if (-not $version) {
 }
 
 $jsFiles = @(
-  (Join-Path $extDir 'motion-preference.js'),
-  (Join-Path $extDir 'draw-helper.js'),
-  (Join-Path $repoRoot 'scripts\build-userscript.mjs')
+  $manifest.content_scripts | ForEach-Object { $_.js } | ForEach-Object { Join-Path $extDir $_ }
+  Join-Path $repoRoot 'scripts\build-userscript.mjs'
 )
 foreach ($file in $jsFiles) {
   & node --check $file

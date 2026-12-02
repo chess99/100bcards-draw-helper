@@ -107,6 +107,7 @@
           </select>
           <button type="button" id="grantBtn" class="secondary">发放</button>
         </div>
+        <button type="button" id="manageSave" class="secondary">存档</button>
         <output role="status">开包上限填 0 可持续连抽</output>
       </form>
     </details>
@@ -483,6 +484,26 @@
     }
     grantBtn.disabled = true;
     setStatus('正在发放并刷新', opened);
+  });
+  cards100bSave.mount(panel, panel.getElementById('manageSave'), {
+    sync: cards100bSync,
+    onOpen() {
+      if (run?.active) {
+        setActive(false);
+        setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
+      }
+    },
+    beforeRestore() {
+      if (view() !== 'home' || byId('pouch')?.getAttribute('aria-busy') === 'true' ||
+          byId('stage')?.matches('.opening, .swapping') || document.body.classList.contains('chest-collecting') ||
+          byId('dialog')?.open || isVisible(byId('levelDialog')) || isVisible(byId('levelBlock'))) {
+        throw new Error('请先回到游戏主页并等当前结算完成');
+      }
+    },
+    onRestored() {
+      run = null;
+      setActive(false);
+    },
   });
   document.addEventListener('visibilitychange', step);
 

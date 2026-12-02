@@ -26,11 +26,21 @@
   const GRANT_EVENT = '100bcards-helper:grant';
   const GRANT_REQ_ATTR = 'data-100bcards-helper-grant';
   const GRANT_RES_ATTR = 'data-100bcards-helper-grant-result';
+  const SAVE_REQUEST = '100bcards-helper:save-request';
+  const SAVE_RESPONSE = '100bcards-helper:save-response';
+  const SAVE_LOCK = '100bcards-draw-helper:game-save';
   const PACK_KEY_RE = /^[a-zA-Z]+:(1|3|5|10)$/;
 
   const realNow = Date.now.bind(Date);
   let timeOffsetMs = 0;
   let reloadingForSaveEdit = false;
+  let restoringSave = false;
+  let releasePageLock;
+  let pageLockRequest;
+  let saveBeforePageHide;
+  let pageHidden = false;
+  let waitingForPageLock = false;
+  let queuedSaveWrite;
 
   Date.now = function () {
     return realNow() + timeOffsetMs;
@@ -43,7 +53,7 @@
   const nativeSetItem = Storage.prototype.setItem;
   Storage.prototype.setItem = function (key, value) {
     if (this === window.localStorage && key === STORE_KEY) {
-      if (reloadingForSaveEdit) return;
+      if (reloadingForSaveEdit || restoringSave) return;
       if (timeOffsetMs > 0 && typeof value === 'string') {
         try {
           const data = JSON.parse(value);
@@ -54,9 +64,141 @@
           }
         } catch {}
       }
+      if (waitingForPageLock) {
+        queuedSaveWrite = value;
+        return;
+      }
     }
     return nativeSetItem.call(this, key, value);
   };
+
+  function holdPageLock() {
+    if (!navigator.locks || pageLockRequest) return;
+    let original;
+    try { original = localStorage.getItem(STORE_KEY); } catch { return; }
+    waitingForPageLock = true;
+    // A tab opened during a restore may load the old save before its lock is granted.
+    function finishWaiting() {
+      waitingForPageLock = false;
+      const value = queuedSaveWrite;
+      queuedSaveWrite = undefined;
+      if (pageHidden) return false;
+      if (localStorage.getItem(STORE_KEY) !== original) {
+        triggerReload();
+        return false;
+      }
+      if (value !== undefined) {
+        try { nativeSetItem.call(localStorage, STORE_KEY, value); } catch {}
+      }
+      return true;
+    }
+    pageLockRequest = navigator.locks.request(SAVE_LOCK, { mode: 'shared' }, () => {
+      if (finishWaiting()) return new Promise(resolve => { releasePageLock = resolve; });
+    }).catch(() => {
+      if (waitingForPageLock) finishWaiting();
+    }).finally(() => { pageLockRequest = null; });
+  }
+
+  function releaseGamePage() {
+    releasePageLock?.();
+    releasePageLock = null;
+    return pageLockRequest;
+  }
+
+  function openRecoveryStore() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('100bcards-draw-helper', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('recovery');
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => db.close();
+        resolve(db);
+      };
+      request.onerror = request.onblocked = () => reject(new Error('无法访问恢复前备份'));
+    });
+  }
+
+  async function recoveryRecord(record) {
+    const db = await openRecoveryStore();
+    try {
+      return await new Promise((resolve, reject) => {
+        const transaction = record === undefined ? db.transaction('recovery') :
+          db.transaction('recovery', 'readwrite', { durability: 'strict' });
+        const store = transaction.objectStore('recovery');
+        const request = record === undefined ? store.get(STORE_KEY) :
+          record === null ? store.delete(STORE_KEY) : store.put(record, STORE_KEY);
+        transaction.oncomplete = () => resolve(request.result ?? null);
+        transaction.onabort = () => reject(new Error('无法保存恢复前备份，尚未覆盖游戏存档'));
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async function replaceGameSave(expected, raw) {
+    if (!navigator.locks || !pageLockRequest) throw new Error('当前浏览器无法安全地恢复存档');
+    if (restoringSave || reloadingForSaveEdit) throw new Error('正在恢复存档，请稍候');
+
+    restoringSave = true;
+    try {
+      await releaseGamePage();
+      await navigator.locks.request(SAVE_LOCK, { ifAvailable: true }, async lock => {
+        if (!lock) throw new Error('请关闭其他 100B Cards 游戏标签页后再试');
+        const current = localStorage.getItem(STORE_KEY);
+        if (current !== expected) throw new Error('本机进度已更新，请核对后重新确认');
+
+        const previous = await recoveryRecord();
+        await recoveryRecord({ raw: current, createdAt: new Date().toISOString() });
+        try {
+          if (pageHidden || localStorage.getItem(STORE_KEY) !== current) throw new Error();
+          if (raw === null) localStorage.removeItem(STORE_KEY);
+          else nativeSetItem.call(localStorage, STORE_KEY, raw);
+        } catch {
+          await recoveryRecord(previous).catch(() => {});
+          throw new Error('无法写入游戏存档，本机进度未被覆盖');
+        }
+        reloadingForSaveEdit = true;
+      });
+    } finally {
+      restoringSave = false;
+      if (!pageHidden && !reloadingForSaveEdit) holdPageLock();
+    }
+  }
+
+  if (location.pathname === '/') {
+    holdPageLock();
+    window.addEventListener('pagehide', () => {
+      pageHidden = true;
+      releaseGamePage();
+      try { saveBeforePageHide = localStorage.getItem(STORE_KEY); } catch {}
+    });
+    window.addEventListener('pageshow', event => {
+      if (!event.persisted) return;
+      pageHidden = false;
+      if (localStorage.getItem(STORE_KEY) !== saveBeforePageHide) triggerReload();
+      else if (pageLockRequest) void pageLockRequest.then(holdPageLock);
+      else holdPageLock();
+    });
+  }
+
+  document.addEventListener(SAVE_REQUEST, async event => {
+    let request;
+    let result;
+    try {
+      request = JSON.parse(event.detail);
+      if (request.action === 'recovery') result = { ok: true, record: await recoveryRecord() };
+      if (request.action === 'restore' &&
+          [request.expected, request.raw].every(raw => raw === null || typeof raw === 'string')) {
+        await replaceGameSave(request.expected, request.raw);
+        result = { ok: true };
+      }
+    } catch (error) {
+      result = { error: error.message };
+    }
+    if (!request?.id || !result) return;
+    document.dispatchEvent(new CustomEvent(SAVE_RESPONSE, { detail: JSON.stringify({ id: request.id, ...result }) }));
+    if (result.ok && request.action === 'restore') triggerReload();
+  });
 
   const nativeSetInterval = window.setInterval;
   const nativeClearInterval = window.clearInterval;

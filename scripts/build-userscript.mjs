@@ -12,6 +12,7 @@ const readText = filePath => fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, 
 const manifest = JSON.parse(readText(path.join(extDir, 'manifest.json')));
 const motionJs = readText(path.join(extDir, 'motion-preference.js'));
 const fastCss = readText(path.join(extDir, 'fast-motion.css'));
+const saveManagerJs = readText(path.join(extDir, 'save-manager.js'));
 const drawHelperJs = readText(path.join(extDir, 'draw-helper.js'));
 
 const output = [
@@ -41,6 +42,9 @@ const output = [
   `      style.textContent = ${JSON.stringify(fastCss)};`,
   '      (document.head || document.documentElement).appendChild(style);',
   '    }',
+  '',
+  '    const cards100bSync = null;',
+  saveManagerJs,
   '',
   drawHelperJs,
   '  }',
