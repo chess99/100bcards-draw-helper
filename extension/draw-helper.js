@@ -49,7 +49,12 @@
         border-radius: 6px;
         cursor: pointer;
       }
-      #end { color: #573323; background: #f0e5d7; flex: 0 0 58px; }
+      button.secondary, #end { color: #573323; background: #f0e5d7; }
+      #end { flex: 0 0 58px; }
+      hr { border: 0; border-top: 1px solid #eadcc9; margin: 2px 0; }
+      .grant-row { display: flex; gap: 6px; }
+      .grant-row select { flex: 1; width: auto; min-width: 0; }
+      .grant-row button { flex: 0 0 58px; }
       output { font-size: 12px; overflow-wrap: anywhere; }
     </style>
     <details>
@@ -63,7 +68,21 @@
         </select></label>
         <label>姓名包用名 <input id="name" maxlength="20" placeholder="留空则跳过"></label>
         <label>简化动画 <input id="fast" type="checkbox"></label>
+        <label>自动刷新市场 <input id="restock" type="checkbox" checked></label>
         <div class="actions"><button type="submit">开始连抽</button><button type="button" id="end" hidden>结束</button></div>
+        <hr>
+        <button type="button" id="refreshMarket" class="secondary">立即刷新市场</button>
+        <div class="grant-row">
+          <select id="grantPreset" aria-label="快速发放">
+            <option value="packs|goldFamous:1|10">黄金名人包 ×10</option>
+            <option value="packs|mega:10|10">超大稀有包 ×10</option>
+            <option value="packs|superRare:1|10">超稀有包 ×10</option>
+            <option value="packs|gold:1|10">黄金包 ×10</option>
+            <option value="chests||10">等级宝箱 ×10</option>
+            <option value="packs|base:1|50">基础包 ×50</option>
+          </select>
+          <button type="button" id="grantBtn" class="secondary">发放</button>
+        </div>
         <output role="status">开包上限填 0 可持续连抽</output>
       </form>
     </details>`;
@@ -75,10 +94,16 @@
   const rarity = panel.getElementById('rarity');
   const name = panel.getElementById('name');
   const fast = panel.getElementById('fast');
+  const restock = panel.getElementById('restock');
   const toggle = form.querySelector('[type="submit"]');
   const end = panel.getElementById('end');
+  const refreshMarketBtn = panel.getElementById('refreshMarket');
+  const grantPreset = panel.getElementById('grantPreset');
+  const grantBtn = panel.getElementById('grantBtn');
   const status = form.querySelector('output');
   const sessionKey = '100bcards-draw-helper:run:v1';
+  const storeKey = 'human-archive-pixel-2';
+  const refreshEvent = '100bcards-helper:refresh-market';
   const motionAttribute = 'data-100bcards-helper-fast';
   const looksLikeNamePack = key => /^(past|namesake):/.test(key ?? '');
 
@@ -88,6 +113,7 @@
   let homeReadyAt = 0;
   let drawRetryAt = 0;
   let marketReturnAt = 0;
+  let restockRetryAt = 0;
   let requestedMarket = false;
   let skippedNamePack = false;
   let ignoreRarityOn = null;
@@ -111,7 +137,7 @@
           ['', 'UR', 'SSR'].includes(saved.rarity) && typeof saved.name === 'string' &&
           typeof saved.active === 'boolean') {
         const { start, limit, rarity, name, active } = saved;
-        return { start, limit, rarity, name, active, fastOptIn: saved.fastOptIn === true };
+        return { start, limit, rarity, name, active, fastOptIn: saved.fastOptIn === true, restock: saved.restock !== false };
       }
     } catch {}
     return null;
@@ -190,6 +216,14 @@
     }
     if (marketReturnAt) {
       if (now >= marketReturnAt && canClick(byId('homeButton'))) byId('homeButton').click();
+      return;
+    }
+    if (run.restock) {
+      if (now >= restockRetryAt) {
+        restockRetryAt = now + 1200;
+        document.dispatchEvent(new Event(refreshEvent));
+      }
+      setStatus('立即刷新市场', opened);
       return;
     }
     const countdown = marketCountdown();
@@ -290,7 +324,10 @@
         homeReadyAt = now + 400;
         drawRetryAt = 0;
       }
-      if (screen === 'market') marketReturnAt = 0;
+      if (screen === 'market') {
+        marketReturnAt = 0;
+        restockRetryAt = 0;
+      }
     }
     if (screen === 'result') return stepResult(opened);
     if (screen === 'home') return stepHome(opened, now);
@@ -309,7 +346,7 @@
       const start = openedCount();
       if (!Number.isSafeInteger(limit) || limit < 0) return setStatus('请输入有效的开包上限');
       if (!Number.isSafeInteger(start) || start < 0) return setStatus('等待游戏载入');
-      run = { start, limit, rarity: rarity.value, name: name.value.trim(), fastOptIn: fast.checked, active: true };
+      run = { start, limit, rarity: rarity.value, name: name.value.trim(), fastOptIn: fast.checked, restock: restock.checked, active: true };
     }
     ignoreRarityOn = byId('personName') ?? byId('personCard');
     setActive(true);
@@ -318,6 +355,44 @@
   end.addEventListener('click', () => {
     if (run) finish('已结束', Math.max(0, openedCount() - run.start) || 0);
   });
+  restock.addEventListener('change', () => {
+    if (!run) return;
+    run.restock = restock.checked;
+    persistRun();
+    if (run.active) step();
+  });
+  refreshMarketBtn.addEventListener('click', () => {
+    document.dispatchEvent(new Event(refreshEvent));
+    const opened = run ? Math.max(0, openedCount() - run.start) || 0 : 0;
+    setStatus('已触发市场刷新', opened);
+  });
+  grantBtn.addEventListener('click', () => {
+    const opened = run ? Math.max(0, openedCount() - run.start) || 0 : 0;
+    const raw = localStorage.getItem(storeKey);
+    if (!raw) return setStatus('未找到本地存档，请先手动开1包', opened);
+    try {
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== 'object') return setStatus('存档格式异常', opened);
+      if (data.market && Number.isFinite(data.market.baseAt) && data.market.baseAt > Date.now()) {
+        data.market.baseAt = 0;
+      }
+      const [kind, packKey, rawCount] = grantPreset.value.split('|');
+      const count = Number(rawCount);
+      if (kind === 'packs') {
+        if (!data.packs || typeof data.packs !== 'object') data.packs = {};
+        const prev = Number.isSafeInteger(data.packs[packKey]) && data.packs[packKey] > 0 ? data.packs[packKey] : 0;
+        data.packs[packKey] = prev + count;
+        data.currentPack = packKey;
+      } else if (kind === 'chests') {
+        const prev = Number.isSafeInteger(data.chests) && data.chests >= 0 ? data.chests : 0;
+        data.chests = prev + count;
+      }
+      localStorage.setItem(storeKey, JSON.stringify(data));
+      location.reload();
+    } catch {
+      setStatus('读取或写入存档失败', opened);
+    }
+  });
   document.addEventListener('visibilitychange', step);
 
   if (run) {
@@ -325,6 +400,7 @@
     rarity.value = run.rarity;
     name.value = run.name;
     fast.checked = run.fastOptIn;
+    restock.checked = run.restock;
     setActive(run.active);
     if (run.active) step();
     else setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);

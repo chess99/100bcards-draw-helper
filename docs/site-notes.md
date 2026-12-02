@@ -30,8 +30,9 @@
 ## 仓库入口
 
 - 扩展由 [manifest.json](../extension/manifest.json) 声明。主流程在 [draw-helper.js](../extension/draw-helper.js) 的 `step`、`stepHome`、`stepResult` 和 `stepMarket`。扩展以游戏显示的开包总数计算任务进度，将本次连抽任务保存在同一标签页的 `sessionStorage`，因此刷新页面后可以续跑。
-- 扩展的 [motion-preference.js](../extension/motion-preference.js) 在页面启动时接入 `prefers-reduced-motion`，配合 [fast-motion.css](../extension/fast-motion.css) 缩短页面动画。游戏自身的简化动画分支覆盖撕包、出卡和部分结算，市场倒计时独立运行。
-- [油猴脚本](../userscripts/100bcards-auto-open.user.js) 有自己的 `mount`、`tick` 和 `step`，从 `document-start` 加载。它的连抽状态保存在运行中的脚本里，姓名包需要手工填写。修改页面兼容逻辑时应检查两套实现。同一页面只启用其中一种。
+- 扩展的 [motion-preference.js](../extension/motion-preference.js) 在页面启动时接入 `prefers-reduced-motion`，配合 [fast-motion.css](../extension/fast-motion.css) 缩短页面动画。同时在 `MAIN` 世界劫持 `Date.now`（仅对市场冷却与货架槽位生效，页面动画使用 `performance.now()`、日历/时段奖杯使用 `new Date()`）、捕获 `tickMarket`/`updateMarketDot` 定时器以实现同步刷新，并暴露 `window.cards100b`（`refreshMarket`、`addPacks`、`addChests`、`resetMarket`、`getSave`、`PACKS`）。
+- 写入保护：由于偏移 `Date.now()` 后领取免费基础包会把未来时间戳写入 `save.market.baseAt`，`Storage.prototype.setItem` 钩子会在序列化写入 `localStorage['human-archive-pixel-2']` 时将大于真实时间的 `market.baseAt` 归零，避免停用脚本或刷新后基础包被锁死在未来的冷却时间。
+- [油猴脚本](../userscripts/100bcards-auto-open.user.js) 有自己的 `mount`、`tick` 和 `step`，从 `document-start` 加载，并内置与扩展一致的市场刷新钩子与 `window.cards100b` 全局接口。它的连抽状态保存在运行中的脚本里，姓名包需要手工填写。修改页面兼容逻辑时应检查两套实现。同一页面只启用其中一种。
 
 ## 重新核对站点
 
