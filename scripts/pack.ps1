@@ -49,13 +49,30 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $zipPath = Join-Path $distDir "100bcards-draw-helper-v$version.zip"
-Compress-Archive -Path (Join-Path $extDir '*') -DestinationPath $zipPath -Force
-
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+$zipStream = [System.IO.File]::Create($zipPath)
+try {
+  $zip = [System.IO.Compression.ZipArchive]::new($zipStream, [System.IO.Compression.ZipArchiveMode]::Create)
+  try {
+    foreach ($file in (Get-ChildItem -LiteralPath $extDir -Recurse -File)) {
+      # ZIP 路径使用正斜杠，避免 Chrome 在 Windows 上解包时误处理子目录。
+      $entryName = $file.FullName.Substring($extDir.Length + 1).Replace('\', '/')
+      [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+        $zip, $file.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Optimal
+      ) | Out-Null
+    }
+  } finally {
+    $zip.Dispose()
+  }
+} finally {
+  $zipStream.Dispose()
+}
+
 $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
 try {
-  $hasRootManifest = $zip.Entries | Where-Object { $_.FullName -eq 'manifest.json' }
-  if (-not $hasRootManifest) {
+  if (-not $zip.GetEntry('manifest.json')) {
     throw "Archive root is missing manifest.json: $zipPath"
   }
 } finally {
