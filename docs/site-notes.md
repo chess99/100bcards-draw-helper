@@ -1,0 +1,54 @@
+# 100B Cards 站点架构与连抽维护
+
+本文适用于维护本仓库的浏览器扩展和油猴脚本。站点行为以 2026 年 12 月 2 日取得的公开首页为准。站点改版后，先核对页面结构和可交互状态，再调整助手。
+
+## 页面和存档
+
+- 首页把主要游戏逻辑和名人数据嵌在 HTML 的 JavaScript 里。开包、出卡、稀有度计算、市场和等级结算都在浏览器中运行。调查时未发现为这些操作单独请求游戏接口。 [首页](https://100bcards.com/)
+- 游戏通过 `localStorage` 保存图鉴、开包次数、卡包库存、等级和市场领取进度。同一浏览器配置刷新后会恢复存档。换设备或浏览器配置会使用各自的存档，清除站点数据会清除本地进度。 [隐私政策](https://100bcards.com/privacy) · [使用条款](https://100bcards.com/terms)
+- 图鉴的分享和首页的「礼物」按单张卡工作。当前版本每天最多领 3 张分享卡，整份图鉴没有导入或导出入口。 [首页](https://100bcards.com/)
+
+## 人物和稀有度
+
+- `HISTORICAL_ROWS_ALL` 是内置历史人物表，原始表有 2,000 条。排除未进入卡池的记录，再计入单独添加的人物后，按整卡稀有度统计为 UR 111 人、SSR 1,238 人、SR 579 人、R 54 人。
+- 档位从低到高是 N、R、SR、SSR、UR。整卡档位看卡片右上角或图鉴筛选。历史人物由游戏给出的成就档位决定整卡稀有度，普通人物根据生成的属性和天赋等计算，名气是卡片的一项属性。
+- 普通人物按人物编号和年龄在本地生成，游戏无需预载整个虚拟人口名单。同一个人在不同年龄可以成为不同的收藏条目。名人包也会在选出人物后从其可抽年龄区间中取样。
+
+## 开包和领奖
+
+| 场景 | 页面信号 | 需要处理的状态 |
+| --- | --- | --- |
+| 开包 | `#homeView`、`#pouch`、`#stage` | 卡包可能正在撕开或切换。库存为空时，舞台有 `no-packs` 类。 |
+| 翻下一张或下一包 | `#resultView`、`#againButton`、`#resultProgress` | 一包可以展示多张卡。按钮在出卡和翻卡动画结束后可用。已开包数读 `#homeCount strong`。 |
+| 升级和宝箱 | `#levelDialogOk`、`#levelChest` | 回到主页后经验才可能结算并弹出升级窗口。确认后领取宝箱，等宝箱动画完成再开下一包。 |
+| 市场 | `#marketButton`、`#marketView`、`#baseTimer`、`#marketTimer` | 市场在 2 级开放。按可用按钮领取，基础包距上次领取满 5 分钟后补货，货架在每刻钟补货。市场页会自行更新倒计时和按钮状态。 |
+| 姓名包 | `#dialog` 中的 `#pastInput` | 前世包和同名包需要姓名。手动关掉弹窗后，再点这类包还会要求输入。 |
+| 原站基础包连抽 | `#baseBatchButton` | 20 级解锁，只有当前选择基础包且有库存时可用。 |
+
+典型回归场景是从新存档开完第 10 包。库存先变空，经验随后结算，市场随升级开放。看到 `no-packs` 就结束任务会漏掉升级弹窗、宝箱和后续补包。
+
+## 仓库入口
+
+- 扩展由 [manifest.json](../extension/manifest.json) 声明。主流程在 [draw-helper.js](../extension/draw-helper.js) 的 `step`、`stepHome`、`stepResult` 和 `stepMarket`。扩展以游戏显示的开包总数计算任务进度，将本次连抽任务保存在同一标签页的 `sessionStorage`，因此刷新页面后可以续跑。
+- 扩展的 [motion-preference.js](../extension/motion-preference.js) 在页面启动时接入 `prefers-reduced-motion`，配合 [fast-motion.css](../extension/fast-motion.css) 缩短页面动画。游戏自身的简化动画分支覆盖撕包、出卡和部分结算，市场倒计时独立运行。
+- [油猴脚本](../userscripts/100bcards-auto-open.user.js) 有自己的 `mount`、`tick` 和 `step`，从 `document-start` 加载。它的连抽状态保存在运行中的脚本里，姓名包需要手工填写。修改页面兼容逻辑时应检查两套实现。同一页面只启用其中一种。
+
+## 重新核对站点
+
+在 PowerShell 下载当前首页，并用 `rg -o` 定位到标记。首页内嵌字体和数据，部分源码行很长，搜索时只输出匹配文本。
+
+```powershell
+$siteSource = Join-Path ([IO.Path]::GetTempPath()) '100bcards-home.html'
+curl.exe -fsSL --compressed --max-time 120 -o $siteSource https://100bcards.com/
+rg -n -o 'HISTORICAL_ROWS_ALL|CARD_SCORE_THRESHOLDS|localStorage|prefers-reduced-motion|homeCount|resultProgress|levelDialogOk|marketTimer' $siteSource
+```
+
+扩展 1.1.0 已在独立 Chrome 配置中用首页副本验证 20 包连抽，覆盖升级确认、宝箱领取和市场补包。另用模拟页面验证了 200 包上限，覆盖市场缺货、页面刷新后续跑，以及多卡包在 UR 处暂停再继续。这两项浏览器验证针对扩展。
+
+改动后，分别检查两套脚本能否加载，再复测开包、翻完多卡包、升级后补包和市场自然补货。可以先在仓库根目录执行语法检查。
+
+```powershell
+node --check extension/draw-helper.js
+node --check extension/motion-preference.js
+node --check userscripts/100bcards-auto-open.user.js
+```
