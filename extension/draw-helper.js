@@ -15,11 +15,14 @@
         position: fixed;
         z-index: 1000;
         right: max(16px, env(safe-area-inset-right));
-        bottom: max(82px, calc(env(safe-area-inset-bottom) + 64px));
+        --dock-offset: max(82px, calc(env(safe-area-inset-bottom) + 64px));
+        bottom: var(--dock-offset);
+        width: max-content;
         color-scheme: light;
         font: 14px/1.45 system-ui, sans-serif;
         color: #26201c;
       }
+      :host([hidden]) { display: none; }
       details {
         width: max-content;
         max-width: calc(100vw - 32px);
@@ -29,11 +32,13 @@
         border-radius: 12px;
         box-shadow: 0 4px 20px #30201633;
       }
-      summary { padding: 8px 12px; cursor: pointer; font-weight: 650; }
+      summary { padding: 8px 66px 8px 12px; cursor: pointer; font-weight: 650; }
       form {
         display: grid;
         gap: 9px;
         width: min(240px, calc(100vw - 56px));
+        max-height: max(0px, calc(100dvh - var(--dock-offset) - 56px));
+        overflow-y: auto;
         padding: 5px 12px 12px;
       }
       label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -49,6 +54,25 @@
         border-radius: 6px;
         cursor: pointer;
       }
+      .panel-tools { position: absolute; top: 4px; right: 4px; display: flex; }
+      .panel-tools button {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        min-height: 28px;
+        padding: 0;
+        background: transparent;
+        color: #573323;
+      }
+      .panel-tools button:hover { background: #f0e5d7; }
+      #movePanel { cursor: grab; touch-action: none; }
+      #movePanel:active { cursor: grabbing; }
+      .grip {
+        width: 10px;
+        height: 15px;
+        background: radial-gradient(circle, currentColor 1px, transparent 1.5px) 0 0 / 5px 5px;
+      }
+      #hidePanel { font-size: 19px; line-height: 1; }
       button.secondary, #end { color: #573323; background: #f0e5d7; }
       #end { flex: 0 0 58px; }
       hr { border: 0; border-top: 1px solid #eadcc9; margin: 2px 0; }
@@ -85,11 +109,17 @@
         </div>
         <output role="status">开包上限填 0 可持续连抽</output>
       </form>
-    </details>`;
+    </details>
+    <div class="panel-tools">
+      <button type="button" id="movePanel" aria-label="移动面板" title="拖动面板或用方向键移动"><span class="grip" aria-hidden="true"></span></button>
+      <button type="button" id="hidePanel" aria-label="隐藏连抽助手" aria-keyshortcuts="Alt+Shift+H" title="隐藏连抽助手（Alt+Shift+H）">−</button>
+    </div>`;
   document.body.append(host);
 
   const form = panel.querySelector('form');
   const summary = panel.querySelector('summary');
+  const movePanel = panel.getElementById('movePanel');
+  const hidePanel = panel.getElementById('hidePanel');
   const amount = panel.getElementById('amount');
   const rarity = panel.getElementById('rarity');
   const name = panel.getElementById('name');
@@ -119,6 +149,7 @@
   let requestedMarket = false;
   let skippedNamePack = false;
   let ignoreRarityOn = null;
+  let dragOffset = null;
 
   const isVisible = element => Boolean(element?.getClientRects().length);
   const canClick = element => isVisible(element) && !element.disabled &&
@@ -130,6 +161,26 @@
     return text?.trim() ? Number(text.replace(/[,\s]/g, '')) : NaN;
   };
   const view = () => ['home', 'result', 'market'].find(key => isVisible(byId(key + 'View')));
+
+  function placePanel(left, top) {
+    const { width, height } = host.getBoundingClientRect();
+    const maxLeft = Math.max(0, document.documentElement.clientWidth - width);
+    const maxTop = Math.max(0, window.innerHeight - height);
+    host.style.left = `${Math.max(0, Math.min(left, maxLeft))}px`;
+    host.style.top = `${Math.max(0, Math.min(top, maxTop))}px`;
+    host.style.right = host.style.bottom = 'auto';
+  }
+
+  function keepPanelOnScreen() {
+    if (!host.style.left || host.hidden) return;
+    const { left, top } = host.getBoundingClientRect();
+    placePanel(left, top);
+  }
+
+  function togglePanelVisibility() {
+    host.hidden = !host.hidden;
+    if (!host.hidden) keepPanelOnScreen();
+  }
 
   function restoreRun() {
     try {
@@ -357,6 +408,40 @@
   end.addEventListener('click', () => {
     if (run) finish('已结束', Math.max(0, openedCount() - run.start) || 0);
   });
+  hidePanel.addEventListener('click', togglePanelVisibility);
+  movePanel.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const { left, top } = host.getBoundingClientRect();
+    dragOffset = { id: event.pointerId, x: event.clientX - left, y: event.clientY - top };
+    movePanel.setPointerCapture(event.pointerId);
+  });
+  window.addEventListener('pointermove', event => {
+    if (dragOffset?.id !== event.pointerId) return;
+    placePanel(event.clientX - dragOffset.x, event.clientY - dragOffset.y);
+  }, true);
+  const stopDrag = event => {
+    if (dragOffset?.id === event.pointerId) dragOffset = null;
+  };
+  window.addEventListener('pointerup', stopDrag, true);
+  window.addEventListener('pointercancel', stopDrag, true);
+  movePanel.addEventListener('lostpointercapture', stopDrag);
+  movePanel.addEventListener('keydown', event => {
+    const offsets = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] };
+    const offset = offsets[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    const { left, top } = host.getBoundingClientRect();
+    placePanel(left + offset[0], top + offset[1]);
+  });
+  new ResizeObserver(keepPanelOnScreen).observe(host);
+  window.addEventListener('resize', keepPanelOnScreen);
+  window.addEventListener('keydown', event => {
+    if (event.code !== 'KeyH' || !event.altKey || !event.shiftKey ||
+        event.ctrlKey || event.metaKey || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) togglePanelVisibility();
+  }, true);
   fast.addEventListener('change', () => {
     if (!run) return;
     run.fastOptIn = fast.checked;
@@ -407,8 +492,7 @@
     name.value = run.name;
     fast.checked = run.fastOptIn;
     restock.checked = run.restock;
-    setActive(run.active);
-    if (run.active) step();
-    else setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
+    setActive(false);
+    setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
   }
 })();
