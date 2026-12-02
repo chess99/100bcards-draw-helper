@@ -66,34 +66,40 @@ if (-not $browser) {
 
 $pemPath = Join-Path $distDir '100bcards-draw-helper.pem'
 $crxOutPath = Join-Path $distDir "100bcards-draw-helper-v$version.crx"
-$rawCrx = Join-Path $repoRoot 'extension.crx'
-$rawPem = Join-Path $repoRoot 'extension.pem'
-Remove-Item -Force -ErrorAction SilentlyContinue $rawCrx, $rawPem
-
-$tmpProfile = Join-Path ([IO.Path]::GetTempPath()) ("chrome-pack-" + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $tmpProfile | Out-Null
+$tempRoot = (Get-Item -LiteralPath ([IO.Path]::GetTempPath())).FullName.TrimEnd('\')
+$packRoot = (New-Item -ItemType Directory -Path (Join-Path $tempRoot ("chrome-pack-" + [Guid]::NewGuid().ToString('N')))).FullName
 try {
+  # Chrome writes the CRX and any new key next to the extension it packs.
+  $stagedExtension = Join-Path $packRoot 'extension'
+  Copy-Item -LiteralPath $extDir -Destination $stagedExtension -Recurse
+  $tmpProfile = Join-Path $packRoot 'profile'
+  $rawCrx = Join-Path $packRoot 'extension.crx'
+  $rawPem = Join-Path $packRoot 'extension.pem'
+
   $argList = @(
     "--user-data-dir=`"$tmpProfile`"",
-    "--pack-extension=`"$extDir`""
+    "--pack-extension=`"$stagedExtension`""
   )
-  if (Test-Path $pemPath) {
+  if (Test-Path -LiteralPath $pemPath -PathType Leaf) {
     $argList += "--pack-extension-key=`"$pemPath`""
   }
-  $proc = Start-Process -FilePath $browser -ArgumentList $argList -Wait -PassThru
+  $proc = Start-Process -FilePath $browser -ArgumentList $argList -Wait -PassThru -WindowStyle Hidden
   if ($proc.ExitCode -ne 0) {
     throw "Browser pack exited with code $($proc.ExitCode)"
   }
+  if (-not (Test-Path -LiteralPath $rawCrx -PathType Leaf)) {
+    throw "Expected .crx output not found: $rawCrx"
+  }
+  if (Test-Path -LiteralPath $rawPem -PathType Leaf) {
+    [IO.File]::Move($rawPem, $pemPath)
+  }
+  Move-Item -LiteralPath $rawCrx -Destination $crxOutPath -Force
 } finally {
-  Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmpProfile
-}
-
-if (-not (Test-Path $rawCrx)) {
-  throw "Expected .crx output not found: $rawCrx"
-}
-Move-Item -Force $rawCrx $crxOutPath
-if (Test-Path $rawPem) {
-  Move-Item -Force $rawPem $pemPath
+  $created = Get-Item -LiteralPath $packRoot -ErrorAction SilentlyContinue
+  if ($created -and $created.FullName -eq $packRoot -and $created.Parent.FullName -eq $tempRoot -and
+      -not ($created.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    Remove-Item -LiteralPath $created.FullName -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }
 
 Write-Output "Packed v${version}:"

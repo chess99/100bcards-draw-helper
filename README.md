@@ -40,7 +40,7 @@ cards100b.getSave()                     // 读取当前 localStorage 存档对�
 
 执行 `npm run pack`（或 `npm run build:userscript`）后，会在 `dist/` 下产出 `dist/100bcards-draw-helper-v<版本>.user.js`：
 
-1. 在 Tampermonkey / Violentmonkey / Safari Userscripts 中新建脚本，粘贴生成的 `.user.js` 文件内容并保存。
+1. 首次安装时，在 Tampermonkey / Violentmonkey / Safari Userscripts 中新建脚本，粘贴生成的 `.user.js` 文件内容并保存。升级时，直接替换原「100B Cards 自动开包」条目的内容。如果列表中还有之前生成的「100B Cards 连抽助手」，先停用那个条目。
 2. 刷新游戏主页，使用右下角的「连抽助手」面板。同一页面只运行浏览器扩展或油猴脚本其中一种，避免重复挂载。
 
 ## 维护

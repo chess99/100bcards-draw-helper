@@ -14,16 +14,13 @@ const motionJs = readText(path.join(extDir, 'motion-preference.js'));
 const fastCss = readText(path.join(extDir, 'fast-motion.css'));
 const drawHelperJs = readText(path.join(extDir, 'draw-helper.js'));
 
-const matches = manifest.content_scripts?.[0]?.matches ?? ['https://100bcards.com/*'];
-const matchLines = matches.map(pattern => `// @match        ${pattern}`).join('\n');
-
 const output = [
   '// ==UserScript==',
-  `// @name         ${manifest.name}`,
+  '// @name         100B Cards 自动开包',
   '// @namespace    https://100bcards.com/',
   `// @version      ${manifest.version}`,
   `// @description  ${manifest.description}`,
-  matchLines,
+  '// @match        https://100bcards.com/',
   '// @run-at       document-start',
   '// @sandbox      raw',
   '// @grant        none',
