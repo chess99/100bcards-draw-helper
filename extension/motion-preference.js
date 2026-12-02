@@ -1,6 +1,8 @@
 (() => {
   'use strict';
 
+  if (window.cards100b) return;
+
   const matchMedia = window.matchMedia;
   const fast = 'data-100bcards-helper-fast';
   const reducedMotion = '(prefers-reduced-motion: reduce)';

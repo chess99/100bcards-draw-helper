@@ -36,26 +36,23 @@ cards100b.getSave()                     // 读取当前 localStorage 存档对�
 
 ## 油猴脚本
 
-油猴脚本放在 [`userscripts/`](userscripts/)，每个脚本独立安装。
+仓库只维护 [`extension/`](extension/) 这一份单一源码；油猴脚本通过打包命令由同一份源码自动生成，功能、面板 UI 与浏览器扩展完全一致。
 
-| 脚本 | 用途 |
-| --- | --- |
-| [100B Cards 自动开包](userscripts/100bcards-auto-open.user.js) | 自动开包、翻卡、领取等级宝箱和市场卡包，自动刷新市场并暴露 `window.cards100b`。 |
+执行 `npm run pack`（或 `npm run build:userscript`）后，会在 `dist/` 下产出 `dist/100bcards-draw-helper-v<版本>.user.js`：
 
-在 Tampermonkey 中新建脚本，粘贴文件内容并保存。刷新游戏主页，点右上角的「自动抽卡」。同一页面只运行一个连抽助手，避免扩展和油猴脚本同时操作。
-
-脚本默认同时开启「简化动画」和「自动刷新市场」，可在右上角按需随时取消勾选。
+1. 在 Tampermonkey / Violentmonkey / Safari Userscripts 中新建脚本，粘贴生成的 `.user.js` 文件内容并保存。
+2. 刷新游戏主页，使用右下角的「连抽助手」面板。同一页面只运行浏览器扩展或油猴脚本其中一种，避免重复挂载。
 
 ## 维护
 
-站点存档、抽卡和市场机制，以及两个版本的代码入口和回归场景，见 [站点架构与连抽维护](docs/site-notes.md)。
+站点存档、抽卡和市场机制，以及代码入口和回归场景，见 [站点架构与连抽维护](docs/site-notes.md)。
 
 ### 打包
 
-在仓库根目录执行以下命令，可校验语法并在 `dist/` 下生成当前版本的 `.zip` 与 `.crx` 安装包：
+在仓库根目录执行以下命令，可校验语法并在 `dist/` 下同时产出当前版本的浏览器扩展安装包（`.zip`、`.crx`）和单文件油猴脚本（`.user.js`）：
 
 ```powershell
 npm run pack
 ```
 
-也可直接运行 `.\scripts\pack.ps1`。若 `dist/100bcards-draw-helper.pem` 已存在，会自动复用私钥以保持扩展 ID 不变。
+也可直接运行 `.\scripts\pack.ps1`，或仅用 `npm run build:userscript` 生成油猴脚本。若 `dist/100bcards-draw-helper.pem` 已存在，会自动复用私钥以保持扩展 ID 不变。

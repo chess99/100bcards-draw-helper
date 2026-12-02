@@ -18,7 +18,7 @@ if (-not $version) {
 $jsFiles = @(
   (Join-Path $extDir 'motion-preference.js'),
   (Join-Path $extDir 'draw-helper.js'),
-  (Join-Path $repoRoot 'userscripts\100bcards-auto-open.user.js')
+  (Join-Path $repoRoot 'scripts\build-userscript.mjs')
 )
 foreach ($file in $jsFiles) {
   & node --check $file
@@ -28,6 +28,16 @@ foreach ($file in $jsFiles) {
 }
 
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+& node (Join-Path $repoRoot 'scripts\build-userscript.mjs')
+if ($LASTEXITCODE -ne 0) {
+  throw 'Failed to build userscript.'
+}
+$userscriptPath = Join-Path $distDir "100bcards-draw-helper-v$version.user.js"
+& node --check $userscriptPath
+if ($LASTEXITCODE -ne 0) {
+  throw "Syntax check failed: $userscriptPath"
+}
 
 $zipPath = Join-Path $distDir "100bcards-draw-helper-v$version.zip"
 Compress-Archive -Path (Join-Path $extDir '*') -DestinationPath $zipPath -Force
