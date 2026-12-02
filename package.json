@@ -1,0 +1,10 @@
+{
+  "name": "100bcards-draw-helper",
+  "version": "1.5.0",
+  "private": true,
+  "description": "100B Cards 连抽助手（浏览器扩展与油猴脚本）",
+  "scripts": {
+    "check": "node --check extension/motion-preference.js && node --check extension/draw-helper.js && node --check userscripts/100bcards-auto-open.user.js",
+    "pack": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack.ps1"
+  }
+}

@@ -49,3 +49,13 @@ cards100b.getSave()                     // 读取当前 localStorage 存档对�
 ## 维护
 
 站点存档、抽卡和市场机制，以及两个版本的代码入口和回归场景，见 [站点架构与连抽维护](docs/site-notes.md)。
+
+### 打包
+
+在仓库根目录执行以下命令，可校验语法并在 `dist/` 下生成当前版本的 `.zip` 与 `.crx` 安装包：
+
+```powershell
+npm run pack
+```
+
+也可直接运行 `.\scripts\pack.ps1`。若 `dist/100bcards-draw-helper.pem` 已存在，会自动复用私钥以保持扩展 ID 不变。
