@@ -46,6 +46,8 @@ const cards100bSave = (() => {
     };
   }
 
+  const formatKiB = bytes => Number.isFinite(bytes) ? `${(bytes / 1024).toFixed(1)} KiB` : '';
+
   function describe(data, createdAt) {
     const s = statsOf(data);
     if (!s) return createdAt ? `${dates.format(new Date(createdAt))} · 空存档` : '暂无本机进度';
@@ -65,7 +67,7 @@ const cards100bSave = (() => {
         if (reply.ok) resolve(reply.record);
         else reject(new Error(reply.error));
       }
-      const timeout = action === 'recovery' ? setTimeout(() => {
+      const timeout = ['recovery', 'classify'].includes(action) ? setTimeout(() => {
         document.removeEventListener('100bcards-helper:save-response', receive);
         reject(new Error('游戏页面未响应，请刷新后再试'));
       }, 10000) : undefined;
@@ -202,6 +204,16 @@ const cards100bSave = (() => {
           color: #9c2b21;
           font-weight: 600;
         }
+        .warning-box.ok {
+          background: #eef8f1;
+          border-color: #bfe2ca;
+          color: #1e6635;
+        }
+        .warning-box.warn {
+          background: #fef7e8;
+          border-color: #eed49b;
+          color: #7d4e08;
+        }
         .save-status {
           display: block;
           font-size: 12.5px;
@@ -263,6 +275,7 @@ const cards100bSave = (() => {
             <p class="save-meta" data-save="current"></p>
           </div>
           <div class="diff-row" data-save="diff" hidden></div>
+          <p class="warning-box" data-save="syncNote" hidden></p>
           <p class="warning-box" data-save="warning"></p>
           <p class="warning-box danger" data-save="dangerWarning" hidden></p>
           <p class="warning-box danger" data-save="blocker" hidden></p>
@@ -283,6 +296,7 @@ const cards100bSave = (() => {
     const status = control('status');
     const confirm = control('confirm');
     const diffRow = control('diff');
+    const syncNote = control('syncNote');
     const dangerWarning = control('dangerWarning');
     const blockerWarning = control('blocker');
     const dropHint = control('dropHint');
@@ -348,13 +362,31 @@ const cards100bSave = (() => {
 
     function showPreview(next) {
       pending = next;
-      const { incoming, current, upload, syncError } = next;
+      const { incoming, current, upload, syncError, syncMeta } = next;
       control('incomingLabel').textContent = upload ? '将要上传（当前本机存档）' : `将要恢复（${next.source}）`;
       control('incoming').textContent = describe(incoming.save, incoming.createdAt);
       control('currentLabel').textContent = upload ? '将被替换（已有同步备份）' : '将被替换（当前本机存档）';
       control('current').textContent = syncError || (current ? describe(current.save, current.createdAt) :
         upload ? '暂无同步备份' : describe(null));
       renderDiff(incoming.save, current?.save);
+
+      syncNote.hidden = true;
+      syncNote.className = 'warning-box';
+      if (syncMeta) {
+        if (upload && syncMeta.mode === 'full') {
+          syncNote.classList.add('ok');
+          syncNote.textContent = `完整无损同步 · 占用 ${formatKiB(syncMeta.bytes)} / ${formatKiB(syncMeta.quota)}`;
+          syncNote.hidden = false;
+        } else if (upload && syncMeta.mode === 'curated' && syncMeta.curated) {
+          syncNote.classList.add('warn');
+          syncNote.textContent = `完整存档（${formatKiB(syncMeta.fullBytes)}）超出同步上限，已自动切换为精选同步：保留 ${numbers.format(syncMeta.curated.kept)} / ${numbers.format(syncMeta.curated.total)} 张（所有名人、UR/SSR、收藏及特殊卡），省略 ${numbers.format(syncMeta.curated.omitted)} 张普通 N/R/SR 卡 · 占用 ${formatKiB(syncMeta.bytes)} / ${formatKiB(syncMeta.quota)}。如需 100% 完整迁移，请返回使用「导出备份 (.json)」。`;
+          syncNote.hidden = false;
+        } else if (!upload && syncMeta.mode === 'curated' && syncMeta.curated) {
+          syncNote.classList.add('warn');
+          syncNote.textContent = `此同步备份为精选存档：保留了原存档中的 ${numbers.format(syncMeta.curated.kept)} / ${numbers.format(syncMeta.curated.total)} 张（所有名人、UR/SSR、收藏及特殊卡），省略了 ${numbers.format(syncMeta.curated.omitted)} 张普通 N/R/SR 卡；依赖图鉴总数的奖杯会在恢复后重算。`;
+          syncNote.hidden = false;
+        }
+      }
 
       control('warning').textContent = upload ?
         (current || syncError ? '此操作会替换已有的同步备份。' : '') + '同步备份可能包含在游戏中输入的姓名。' :
@@ -374,18 +406,18 @@ const cards100bSave = (() => {
         }
       }
 
-      confirm.textContent = upload ? '确认保存' : '确认恢复';
+      confirm.textContent = upload ? (syncMeta?.mode === 'curated' ? '确认保存精选备份' : '确认保存') : '确认恢复';
       status.textContent = '';
       menu.hidden = true;
       preview.hidden = false;
       control('back').focus();
     }
 
-    function previewRestore(incoming, source) {
+    function previewRestore(incoming, source, syncMeta = null) {
       const expected = localStorage.getItem(SAVE_KEY);
       let current;
       try { if (expected !== null) current = { save: gameSave(expected) }; } catch {}
-      showPreview({ incoming, source, current, expected });
+      showPreview({ incoming, source, current, expected, syncMeta });
       if (expected !== null && !current) control('current').textContent = '现有存档无法读取';
     }
 
@@ -427,7 +459,11 @@ const cards100bSave = (() => {
         } else if (record.error) {
           summaryEl.textContent = record.error;
         } else {
-          summaryEl.textContent = `已同步 · ${describe(record.snapshot.save, record.snapshot.createdAt)}`;
+          const sizeTag = record.bytes ? ` · ${formatKiB(record.bytes)}` : '';
+          const modeTag = record.mode === 'curated' && record.curated ?
+            `精选 ${numbers.format(record.curated.kept)}/${numbers.format(record.curated.total)} 张${sizeTag}` :
+            `完整${sizeTag}`;
+          summaryEl.textContent = `已同步（${modeTag}）· ${describe(record.snapshot.save, record.snapshot.createdAt)}`;
           cloudBtn.disabled = false;
         }
       } catch (error) {
@@ -559,30 +595,53 @@ const cards100bSave = (() => {
           if (!syncRecord) throw new Error('此设备暂未收到备份，请检查浏览器同步设置后重试');
           if (syncRecord.error) throw new Error(syncRecord.error);
         }
-        previewRestore(syncRecord.snapshot, '浏览器同步备份');
+        previewRestore(syncRecord.snapshot, '浏览器同步备份', {
+          mode: syncRecord.mode,
+          curated: syncRecord.curated,
+          bytes: syncRecord.bytes,
+        });
       });
       action('upload', async () => {
         const incoming = snapshot(localStorage.getItem(SAVE_KEY));
-        status.textContent = '正在检查同步备份…';
-        const current = await sync.read();
+        status.textContent = '正在压缩并检查同步容量…';
+        const [prep, current] = await Promise.all([
+          sync.prepare(incoming, () => pageRequest('classify')),
+          sync.read(),
+        ]);
         syncRecord = current;
+        if (!prep.ok) {
+          if (prep.code === 'classify-unavailable') {
+            throw new Error(`完整存档（${formatKiB(prep.fullBytes)}）超出同步上限，请先回到游戏主页或图鉴后再试，或使用「导出备份 (.json)」`);
+          }
+          throw Object.assign(
+            new Error(`存档过大（${formatKiB(prep.curatedBytes ?? prep.fullBytes)}），仍超出浏览器 100 KiB 同步上限，请使用「导出备份 (.json)」`),
+            { code: 'sync-capacity' },
+          );
+        }
         showPreview({
-          incoming, current: current?.snapshot, syncError: current?.error, upload: true, expected: current?.id ?? null,
+          incoming: prep.snapshot,
+          current: current?.snapshot,
+          syncError: current?.error,
+          upload: true,
+          expected: current?.id ?? null,
+          syncMeta: prep,
         });
       });
     }
     action('confirm', async () => {
-      const { incoming, expected, upload, source } = pending;
+      const { incoming, expected, upload, source, syncMeta } = pending;
       if (upload) {
         status.textContent = '正在保存…';
         try {
-          await sync.write(incoming, expected);
+          await sync.write(syncMeta?.prepared ?? incoming, expected);
         } catch (error) {
           if (error.code === 'sync-capacity') showMenu();
           throw error;
         }
         showMenu();
-        status.textContent = '已保存到浏览器同步存储，请在另一台设备查看';
+        status.textContent = syncMeta?.mode === 'curated' ?
+          '已保存精选备份到浏览器同步存储，请在另一台设备查看' :
+          '已保存到浏览器同步存储，请在另一台设备查看';
         void loadSync();
         return;
       }

@@ -33,7 +33,7 @@
 3. 确认前会并排对比新旧进度并标出**图鉴 / 开包 / 等级增减差值**；若目标进度低于当前，会高亮提示确认。除开包结算动画期间外，在市场、图鉴或奖杯页也可直接恢复，恢复会覆盖本机进度并刷新页面。
 4. 恢复后，可在「上次恢复前快照」里回退取回覆盖前的本机存档。这份副本保存在当前浏览器的站点数据中。
 
-Chrome 扩展还会在打开弹窗时**自动后台检查浏览器同步状态**，并支持「上传本机到同步」和「从同步恢复」。两台设备需使用同一 Chrome 账号、开启扩展同步，并安装同一 ID 的扩展。浏览器允许先保存到本机，待联网后再同步，可点「重新检查」刷新状态。同步存储约有 100 KiB 的容量，超出时使用备份文件。 [Chrome 存储说明](https://developer.chrome.com/docs/extensions/reference/api/storage)
+Chrome 扩展还会在打开弹窗时**自动后台检查浏览器同步状态**，并支持「上传本机到同步」和「从同步恢复」。两台设备需使用同一 Chrome 账号、开启扩展同步，并安装同一 ID 的扩展。同步存储约有 100 KiB 的总配额：扩展采用二进制紧凑打包与 Base91 编码，单档约 **12,000+ 张卡**以内可**完整无损同步**；超出上限时会自动切换为**精选同步**（保留所有名人卡、UR/SSR 稀有卡、收藏卡、礼物/前世/改名卡的原始年龄及全部开包、等级、库存、保底和市场进度，省略普通 N/R/SR 卡），上传和恢复前均会明确标出保留与省略张数及占用容量。如需 100% 完整迁移超大存档，请使用「导出备份 (.json)」。 [Chrome 存储说明](https://developer.chrome.com/docs/extensions/reference/api/storage)
 
 从早期的解压版升级时，扩展 ID 可能因本版固定 ID 而变化。若旧条目无法重载，可停用旧条目，再加载本版 `extension/` 目录。不同设备自行打包时，建议两边都用解压安装以取得相同 ID。
 
@@ -81,11 +81,11 @@ npm run pack
 
 ### 发布
 
-让 `package.json` 和 `extension/manifest.json` 的版本一致，将发布提交推送到 `main` 后，对该提交打 tag 并推送。例如，发布 `1.8.0` 时执行以下命令。
+让 `package.json` 和 `extension/manifest.json` 的版本一致，将发布提交推送到 `main` 后，对该提交打 tag 并推送。例如，发布 `1.9.0` 时执行以下命令。
 
 ```powershell
-git tag -a v1.8.0 -m "Release v1.8.0"
-git push origin v1.8.0
+git tag -a v1.9.0 -m "Release v1.9.0"
+git push origin v1.9.0
 ```
 
 推送 `v*` tag 后，[Release 工作流](.github/workflows/release.yml) 会核对版本，并把解压安装 ZIP 和油猴脚本上传到同名 GitHub Release。商店后台上传使用本地打包生成的 `-chrome-web-store.zip`。

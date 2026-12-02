@@ -72,6 +72,17 @@
     return nativeSetItem.call(this, key, value);
   };
 
+  const cardMetaCache = new Map();
+  const nativeMapSet = Map.prototype.set;
+  Map.prototype.set = function (key, value) {
+    if (typeof key === 'string' && value !== null && typeof value === 'object' &&
+        typeof value.tier === 'number' && typeof value.hist === 'boolean' &&
+        Array.isArray(value.attr) && /^\d{1,12}:\d{1,4}$/.test(key)) {
+      nativeMapSet.call(cardMetaCache, key, [value.tier, value.hist ? 1 : 0]);
+    }
+    return nativeMapSet.call(this, key, value);
+  };
+
   function holdPageLock() {
     if (!navigator.locks || pageLockRequest) return;
     let original;
@@ -187,6 +198,20 @@
     try {
       request = JSON.parse(event.detail);
       if (request.action === 'recovery') result = { ok: true, record: await recoveryRecord() };
+      if (request.action === 'classify') {
+        const rawSave = readRawSave();
+        const keys = Array.isArray(rawSave?.keys) ? rawSave.keys : [];
+        const meta = {};
+        let classified = 0;
+        for (const key of keys) {
+          const entry = cardMetaCache.get(key);
+          if (entry) {
+            meta[key] = entry;
+            classified++;
+          }
+        }
+        result = { ok: true, record: { meta, classified, total: keys.length } };
+      }
       if (request.action === 'restore' &&
           [request.expected, request.raw].every(raw => raw === null || typeof raw === 'string')) {
         await replaceGameSave(request.expected, request.raw);
