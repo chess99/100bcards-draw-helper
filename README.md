@@ -63,9 +63,17 @@ cards100b.getSave()                     // 读取当前 localStorage 存档对�
 
 站点存档、抽卡和市场机制，以及代码入口和回归场景，见 [站点架构与连抽维护](docs/site-notes.md)。
 
+扩展对本地存档、备份文件和浏览器同步的处理见 [隐私政策](docs/privacy.md)。
+
 ### 打包
 
-在仓库根目录执行 `npm run pack`。打包会校验版本和脚本语法，在 `dist/` 下生成浏览器扩展 ZIP 和 `.user.js`。同一个 ZIP 可用于解压安装，也可上传到 Chrome Web Store。
+在仓库根目录执行 `npm run pack`。打包会校验版本和脚本语法，在 `dist/` 下生成以下文件。
+
+| 文件 | 用途 |
+| --- | --- |
+| `100bcards-draw-helper-v<版本>.zip` | Chrome / Edge 解压安装，保留固定扩展 ID。 |
+| `100bcards-draw-helper-v<版本>-chrome-web-store.zip` | 上传 Chrome Web Store，由商店分配扩展 ID。 |
+| `100bcards-draw-helper-v<版本>.user.js` | 油猴脚本。 |
 
 ```powershell
 npm run pack
@@ -80,4 +88,4 @@ git tag -a v1.8.0 -m "Release v1.8.0"
 git push origin v1.8.0
 ```
 
-推送 `v*` tag 后，[Release 工作流](.github/workflows/release.yml) 会再次核对版本，并把 ZIP 和油猴脚本上传到同名 GitHub Release。工作流使用自带的 `GITHUB_TOKEN`，签名私钥无需上传。
+推送 `v*` tag 后，[Release 工作流](.github/workflows/release.yml) 会核对版本，并把解压安装 ZIP 和油猴脚本上传到同名 GitHub Release。商店后台上传使用本地打包生成的 `-chrome-web-store.zip`。

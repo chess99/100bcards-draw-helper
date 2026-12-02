@@ -62,5 +62,24 @@ try {
   $zip.Dispose()
 }
 
+$storeZipPath = Join-Path $distDir "100bcards-draw-helper-v$version-chrome-web-store.zip"
+Copy-Item -LiteralPath $zipPath -Destination $storeZipPath -Force
+$manifest.PSObject.Properties.Remove('key')
+$storeManifest = $manifest | ConvertTo-Json -Depth 20
+
+$storeZip = [System.IO.Compression.ZipFile]::Open($storeZipPath, [System.IO.Compression.ZipArchiveMode]::Update)
+try {
+  $storeZip.GetEntry('manifest.json').Delete()
+  $entry = $storeZip.CreateEntry('manifest.json', [System.IO.Compression.CompressionLevel]::Optimal)
+  $writer = [System.IO.StreamWriter]::new($entry.Open(), [System.Text.UTF8Encoding]::new($false))
+  try {
+    $writer.Write($storeManifest)
+  } finally {
+    $writer.Dispose()
+  }
+} finally {
+  $storeZip.Dispose()
+}
+
 Write-Output "Packed v${version}:"
-Get-Item -LiteralPath $zipPath,$userscriptPath | Select-Object Name, Length
+Get-Item -LiteralPath $zipPath,$storeZipPath,$userscriptPath | Select-Object Name, Length
