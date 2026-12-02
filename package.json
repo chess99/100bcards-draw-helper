@@ -3,6 +3,11 @@
   "version": "1.9.0",
   "private": true,
   "description": "100B Cards 连抽助手（单一源码同时打包为浏览器扩展与油猴脚本）",
+  "homepage": "https://chromewebstore.google.com/detail/ikikklokbpedclkokjddnggjhbccjfdj",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chess99/100bcards-draw-helper.git"
+  },
   "scripts": {
     "check": "node --check extension/background.js && node --check extension/motion-preference.js && node --check extension/save-manager.js && node --check extension/save-sync.js && node --check extension/draw-helper.js && node --check scripts/build-userscript.mjs",
     "build:userscript": "node scripts/build-userscript.mjs",

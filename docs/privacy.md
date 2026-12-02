@@ -20,4 +20,4 @@
 
 用户可以删除本机导出的备份文件。清除 `100bcards.com` 的站点数据会同时清除游戏在该浏览器里的存档和本地恢复快照。浏览器账号中的同步数据可以通过 Chrome 同步设置和 Google 账号的数据管理功能管理。 [Chrome 同步设置说明](https://support.google.com/chrome/answer/165139)
 
-如有隐私问题，可在发布者的 GitHub 项目联系。 [100B Cards 连抽助手项目](https://github.com/chess99/100bcards-draw-helper)
+如有隐私问题，可在发布者的 GitHub 项目联系。 [100B Cards 连抽助手项目](https://github.com/chess99/100bcards-draw-helper) · [Chrome 网上应用店](https://chromewebstore.google.com/detail/ikikklokbpedclkokjddnggjhbccjfdj)

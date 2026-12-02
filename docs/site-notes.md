@@ -10,10 +10,12 @@
 
 ## 存档备份与恢复
 
-- [save-manager.js](../extension/save-manager.js) 定义 `100bcards-save` v1 文件格式和共用界面。文件按当前站点格式保留整个存档，包括 `pending`、`parked` 和未知字段。导入时校验格式与存档结构，显示备份与本机的图鉴张数、开包数和等级。
-- 游戏页持有同源共享 Web Lock。确认恢复时，页面申请独占锁，核对当前存档仍与预览一致，将覆盖前的原始值写入 IndexedDB，再通过游戏页面中的原生存储方法写入存档。刷新前拦截游戏旧状态的写入。使用恢复前备份时沿用同一流程。
-- [save-sync.js](../extension/save-sync.js) 由扩展的隔离世界加载。同步存储只保留一个手动备份，内容经 gzip 和 Base64 编码。分片带备份 ID，读取时验证每片 ID 和整体 SHA-256。缺片、混入旧分片或超过配额时在面板提示。油猴打包时仅载入共用存档模块。
-- 回归时用独立游戏配置验证文件往返、取消及确认覆盖、撤销、两个同时打开的游戏标签页和无存档的新设备。检查同步时用同一账号和扩展 ID 的两台设备，测试离线写入、目标端尚未收到备份、超出容量和手动恢复。
+- [save-manager.js](../extension/save-manager.js) 定义 `100bcards-save` v1 文件格式和共用弹窗界面：打开即实时展示本机存档摘要、支持本地 `.json` 导出与拖拽导入、恢复前展示图鉴/开包/等级差值（含回退危险提示），并在主页、市场、图鉴或奖杯页（非开包结算与弹窗动画期间）均可直接恢复。文件按当前站点格式保留整个存档，包括 `pending`、`parked` 和未知字段。
+- 游戏页持有同源共享 Web Lock。确认恢复时，页面申请独占锁，核对当前存档仍与预览一致，将覆盖前的原始值写入 IndexedDB，再通过游戏页面中的原生存储方法写入存档。刷新前拦截游戏旧状态的写入。使用恢复前快照时沿用同一流程。
+- [save-sync.js](../extension/save-sync.js) 由扩展隔离世界加载（油猴打包时传 `cards100bSync = null`，仅保留文件备份和本机恢复）。同步存储只保留一个手动备份，采用 `v2` 二进制位面紧凑打包（每张 `id:age` 占 6 字节，收藏/礼物/心愿使用 LEB128 varint 索引）+ gzip + JSON 安全 Base91 编码，分片带备份 ID 并校验每片 ID 与整体 SHA-256，写入前主动 `storage.remove` 清理多余分片以回收配额，同时向后兼容读取旧版 `v1` Base64 gzipped JSON。
+- 超额精选降级：当完整档超出 Chrome 100 KiB 同步配额时，通过 [motion-preference.js](../extension/motion-preference.js) 被动捕获游戏 `trophyMemo` 的 `{ tier, hist }` 精确分类结果（`SAVE_REQUEST` 的 `classify` 动作），自动构建并预览「精选同步」——保留所有历史名人、UR/SSR 稀有卡、手动收藏及礼物/前世/改名卡的原始精确年龄、心愿和全部非卡片进度，省略普通 N/R/SR 卡，并在上传与恢复预览中明确显示保留与省略数量。
+- 扩展 ID 说明：Chrome 网上应用店发布版 ID 为 `ikikklokbpedclkokjddnggjhbccjfdj`（上传包 `-chrome-web-store.zip` 已移除 `manifest.json` 中的 `key`）；仓库与解压安装 ZIP 中的 `key` 对应开发/离线解压版的独立固定 ID。跨设备使用浏览器同步时需在两端保持相同安装渠道。
+- 回归时用独立游戏配置验证文件往返、取消及确认覆盖、撤销、两个同时打开的游戏标签页和无存档的新设备。检查同步时用同一账号和扩展 ID 的两台设备，测试离线写入、目标端尚未收到备份、超额触发精选同步与手动恢复。
 
 ## 人物和稀有度
 
@@ -37,9 +39,7 @@
 ## 仓库入口
 
 - 仓库采用单一源码架构，唯一源码位于 `extension/` 目录（[manifest.json](../extension/manifest.json)、[background.js](../extension/background.js)、[motion-preference.js](../extension/motion-preference.js)、[fast-motion.css](../extension/fast-motion.css)、[save-manager.js](../extension/save-manager.js)、[save-sync.js](../extension/save-sync.js)、[draw-helper.js](../extension/draw-helper.js)）。
-- 扩展主流程在 [draw-helper.js](../extension/draw-helper.js) 的 `step`、`stepHome`、`stepResult` 和 `stepMarket`。扩展以游戏显示的开包总数计算任务进度，将连抽任务保存在同一标签页的 `sessionStorage`；刷新后任务以暂停状态恢复，等用户手动继续。UI 形态（`collapsed`）与按象限锚定的拖动位置保存在 `localStorage['100bcards-draw-helper:ui:v2']`，与游戏存档完全隔离；[background.js](../extension/background.js) 支持点击扩展图标切换面板显隐或直达站点。
-- 存档备份与恢复位于 [save-manager.js](../extension/save-manager.js) 与 [save-sync.js](../extension/save-sync.js)，支持本地 `.json` 导出/拖拽导入、浏览器同步状态后台检查与覆盖前图鉴/开包/等级差值对比。除开包结算动画与页面弹窗期间外，可在主页、市场、图鉴、奖杯页直接恢复。
-- 同步编码与超额降级：[save-sync.js](../extension/save-sync.js) 采用 `v2` 二进制打包（每张 `id:age` 按位面拆分为 6 字节，收藏/礼物/心愿使用 varint 索引）+ gzip + JSON 安全 Base91 编码，并兼容读取旧版 `v1` Base64 格式；写入前主动 `storage.remove` 清理多余分片以回收配额。当完整档超出 Chrome 100 KiB 同步配额时，通过 [motion-preference.js](../extension/motion-preference.js) 被动捕获游戏 `trophyMemo` 的 `{ tier, hist }` 精确分类结果（`SAVE_REQUEST` `classify` 动作），自动构建并预览「精选同步」（保留全部名人、UR/SSR、收藏及特殊卡原年龄和所有非卡片进度，省略普通 N/R/SR 卡）。
+- 扩展主流程在 [draw-helper.js](../extension/draw-helper.js) 的 `step`、`stepHome`、`stepResult` 和 `stepMarket`。扩展以游戏显示的开包总数计算任务进度，将连抽任务保存在同一标签页的 `sessionStorage`；刷新后任务以暂停状态恢复，等用户手动继续。UI 形态（`collapsed`）与按象限锚定的拖动位置保存在 `localStorage['100bcards-draw-helper:ui:v2']`，与游戏存档完全隔离；切换展开/收起时通过按钮中心对齐修正锚点偏移，确保收起和展开按钮位置不漂移；[background.js](../extension/background.js) 支持点击扩展图标切换面板显隐或直达站点。
 - [motion-preference.js](../extension/motion-preference.js) 在页面启动时接入 `prefers-reduced-motion`，配合 [fast-motion.css](../extension/fast-motion.css) 缩短页面动画。同时在 `MAIN` 世界劫持 `Date.now`（仅对市场冷却与货架槽位生效，页面动画使用 `performance.now()`、日历/时段奖杯使用 `new Date()`）、捕获 `tickMarket`/`updateMarketDot` 定时器以实现同步刷新，并暴露 `window.cards100b`（`refreshMarket`、`addPacks`、`addChests`、`resetMarket`、`getSave`、`PACKS`）。入口处通过 `if (window.cards100b) return;` 防止扩展与油猴脚本重复挂载。
 - 写入保护：由于偏移 `Date.now()` 后领取免费基础包会把偏移后的时间戳写入 `save.market.baseAt`，`Storage.prototype.setItem` 钩子会在序列化写入 `localStorage['human-archive-pixel-2']` 时将大于真实时间的 `market.baseAt` 按 `Math.max(0, Math.min(realNow, baseAt - timeOffsetMs))` 换算回真实时间，既保持冷却剩余时间一致又避免停用脚本或刷新后被锁死在未来；执行快捷发包并调用 `location.reload()` 时还会锁定游戏后续对存档的写入（`reloadingForSaveEdit`），防止刷新瞬间被游戏旧定时器覆盖。
 - 油猴脚本产物不再单独手写维护，而是通过 [build-userscript.mjs](../scripts/build-userscript.mjs) 与 [pack.ps1](../scripts/pack.ps1) 从 `extension/` 自动拼装为单文件 `dist/100bcards-draw-helper-v<版本>.user.js`（`@run-at document-start` 注入 `motion-preference.js`，并在 `DOMContentLoaded` 注入 `fast-motion.css` 样式与 `draw-helper.js`）。同一页面只启用扩展或油猴脚本其中一种。
