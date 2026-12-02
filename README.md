@@ -11,12 +11,14 @@
 ## 效果预览
 
 <p align="center">
-  <img src="docs/images/preview-panel.jpg" width="280" alt="100B Cards 连抽助手完整面板预览">
+  <img src="docs/images/preview-panel.jpg" width="245" alt="100B Cards 连抽助手完整面板预览">
   &nbsp;&nbsp;
-  <img src="docs/images/preview-pill.jpg" width="280" alt="100B Cards 连抽助手悬浮胶囊预览">
+  <img src="docs/images/preview-pill.jpg" width="245" alt="100B Cards 连抽助手悬浮胶囊预览">
+  &nbsp;&nbsp;
+  <img src="docs/images/preview-save.jpg" width="245" alt="100B Cards 连抽助手存档管理与云同步预览">
 </p>
 
-> 左：完整控制面板（状态灯、开包设置、快捷发包与存档入口）；右：收起后的悬浮胶囊，贴合 `100bcards.com` 竖屏布局、不遮挡撕包翻卡，支持一键启停或随时展开/隐藏。
+> 左：完整控制面板（状态灯、开包设置、快捷发包与存档入口）；中：收起后的悬浮胶囊，贴合 `100bcards.com` 竖屏布局、不遮挡撕包翻卡；右：存档管理与 Chrome 云同步（支持 `.json` 拖拽导入及二进制压缩同步）。
 
 ## 核心功能
 
