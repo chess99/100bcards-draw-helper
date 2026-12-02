@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         100B Cards 自动开包
 // @namespace    https://100bcards.com/
-// @version      1.4.0
+// @version      1.5.0
 // @description  自动开包、翻卡、领取等级宝箱和市场免费包，支持自动/手动刷新市场及控制台全局调用。
 // @match        https://100bcards.com/
 // @run-at       document-start
@@ -16,6 +16,7 @@
   const POLL_MS = 75;
   const CARD_MS = 160;
   const HOME_SETTLE_MS = 425;
+  const MARKET_POLL_MS = 1000;
   const MARKET_RESTOCK_RETRY_MS = 1200;
   const STORE_KEY = 'human-archive-pixel-2';
   const SHELF_INTERVAL = 15 * 60 * 1000;
@@ -26,6 +27,7 @@
   let timer = 0;
   let toggle;
   let fastToggle;
+  let restockToggle;
   let status;
   let previousView = '';
   let homeReadyAt = 0;
@@ -337,12 +339,17 @@
         $('homeButton').click();
         return POLL_MS;
       }
-      if (now >= restockRetryAt) {
-        restockRetryAt = now + MARKET_RESTOCK_RETRY_MS;
-        refreshMarket(1);
+      if (restockToggle?.checked) {
+        if (now >= restockRetryAt) {
+          restockRetryAt = now + MARKET_RESTOCK_RETRY_MS;
+          refreshMarket(1);
+        }
+        setStatus('立即刷新市场');
+        return POLL_MS;
       }
-      setStatus('立即刷新市场');
-      return POLL_MS;
+      const remaining = marketCountdown();
+      setStatus(remaining ? `等待补货 ${remaining}` : '等待市场补货');
+      return MARKET_POLL_MS;
     }
 
     setRunning(false, '回到主页后可开始连抽');
@@ -380,16 +387,23 @@
     toggle.type = 'button';
     fastToggle = document.createElement('input');
     fastToggle.type = 'checkbox';
+    fastToggle.checked = true;
     const speedOption = document.createElement('label');
     speedOption.append(fastToggle, '简化动画');
+    restockToggle = document.createElement('input');
+    restockToggle.type = 'checkbox';
+    restockToggle.checked = true;
+    const restockOption = document.createElement('label');
+    restockOption.append(restockToggle, '自动刷新市场');
     const controls = document.createElement('div');
     controls.className = 'auto-open-controls';
-    controls.append(speedOption, toggle);
+    controls.append(speedOption, restockOption, toggle);
     status = document.createElement('output');
     status.setAttribute('aria-live', 'off');
     panel.append(controls, status);
     document.body.append(panel);
     toggle.addEventListener('click', () => setRunning(!running));
+    restockToggle.addEventListener('change', () => schedule(0));
     document.addEventListener('visibilitychange', () => schedule(0));
     setRunning(false);
   }

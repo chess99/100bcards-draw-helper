@@ -67,7 +67,7 @@
           <option value="SSR">SSR 及以上时暂停</option>
         </select></label>
         <label>姓名包用名 <input id="name" maxlength="20" placeholder="留空则跳过"></label>
-        <label>简化动画 <input id="fast" type="checkbox"></label>
+        <label>简化动画 <input id="fast" type="checkbox" checked></label>
         <label>自动刷新市场 <input id="restock" type="checkbox" checked></label>
         <div class="actions"><button type="submit">开始连抽</button><button type="button" id="end" hidden>结束</button></div>
         <hr>
@@ -139,7 +139,7 @@
           ['', 'UR', 'SSR'].includes(saved.rarity) && typeof saved.name === 'string' &&
           typeof saved.active === 'boolean') {
         const { start, limit, rarity, name, active } = saved;
-        return { start, limit, rarity, name, active, fastOptIn: saved.fastOptIn === true, restock: saved.restock !== false };
+        return { start, limit, rarity, name, active, fastOptIn: saved.fastOptIn !== false, restock: saved.restock !== false };
       }
     } catch {}
     return null;
@@ -166,7 +166,7 @@
     clearInterval(timer);
     timer = active ? setInterval(step, 150) : null;
     document.documentElement.toggleAttribute(motionAttribute, Boolean(active && run.fastOptIn));
-    amount.disabled = rarity.disabled = name.disabled = fast.disabled = Boolean(run);
+    amount.disabled = rarity.disabled = name.disabled = Boolean(run);
     toggle.textContent = active ? '暂停' : run ? '继续连抽' : '开始连抽';
     end.hidden = !run;
   }
@@ -356,6 +356,12 @@
   });
   end.addEventListener('click', () => {
     if (run) finish('已结束', Math.max(0, openedCount() - run.start) || 0);
+  });
+  fast.addEventListener('change', () => {
+    if (!run) return;
+    run.fastOptIn = fast.checked;
+    persistRun();
+    document.documentElement.toggleAttribute(motionAttribute, Boolean(run.active && run.fastOptIn));
   });
   restock.addEventListener('change', () => {
     if (!run) return;
