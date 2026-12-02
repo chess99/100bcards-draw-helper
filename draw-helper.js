@@ -1,8 +1,8 @@
 (() => {
   'use strict';
 
-  const panelId = 'draw-helper-100b';
   const byId = id => document.getElementById(id);
+  const panelId = 'draw-helper-100b';
   if (location.origin !== 'https://100bcards.com' || byId(panelId) || !byId('pouch')) return;
 
   const host = document.createElement('div');
@@ -32,14 +32,16 @@
       summary { padding: 8px 12px; cursor: pointer; font-weight: 650; }
       form {
         display: grid;
-        gap: 10px;
-        width: min(216px, calc(100vw - 56px));
+        gap: 9px;
+        width: min(240px, calc(100vw - 56px));
         padding: 5px 12px 12px;
       }
       label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       input, select, button { font: inherit; }
-      input, select { box-sizing: border-box; width: 96px; min-height: 30px; }
+      input:not([type="checkbox"]), select { box-sizing: border-box; width: 124px; min-height: 30px; }
+      .actions { display: flex; gap: 6px; }
       button {
+        flex: 1;
         min-height: 34px;
         color: white;
         background: #733b27;
@@ -47,120 +49,281 @@
         border-radius: 6px;
         cursor: pointer;
       }
+      #end { color: #573323; background: #f0e5d7; flex: 0 0 58px; }
       output { font-size: 12px; overflow-wrap: anywhere; }
     </style>
     <details>
       <summary>连抽助手</summary>
       <form>
-        <label>开包数量 <input type="number" min="1" step="1" value="20" required></label>
-        <label>遇到稀有卡 <select>
+        <label>开包上限 <input id="amount" type="number" min="0" step="1" value="0" title="0 表示不限" required></label>
+        <label>遇到稀有卡 <select id="rarity">
+          <option value="">继续开包</option>
           <option value="UR">UR 时暂停</option>
           <option value="SSR">SSR 及以上时暂停</option>
-          <option value="">继续开包</option>
         </select></label>
-        <button type="submit">开始连抽</button>
-        <output role="status">打开游戏主页后开始</output>
+        <label>姓名包用名 <input id="name" maxlength="20" placeholder="留空则跳过"></label>
+        <label>简化动画 <input id="fast" type="checkbox" checked></label>
+        <div class="actions"><button type="submit">开始连抽</button><button type="button" id="end" hidden>结束</button></div>
+        <output role="status">开包上限填 0 可持续连抽</output>
       </form>
     </details>`;
   document.body.append(host);
 
   const form = panel.querySelector('form');
   const summary = panel.querySelector('summary');
-  const amount = form.querySelector('input');
-  const stopAt = form.querySelector('select');
-  const toggle = form.querySelector('button');
+  const amount = panel.getElementById('amount');
+  const rarity = panel.getElementById('rarity');
+  const name = panel.getElementById('name');
+  const fast = panel.getElementById('fast');
+  const toggle = form.querySelector('[type="submit"]');
+  const end = panel.getElementById('end');
   const status = form.querySelector('output');
-  let run = null;
+  const sessionKey = '100bcards-draw-helper:run:v1';
+  const motionAttribute = 'data-100bcards-helper-fast';
+  const looksLikeNamePack = key => /^(past|namesake):/.test(key ?? '');
+
+  let run = restoreRun();
   let timer = null;
+  let currentView = null;
+  let homeReadyAt = 0;
+  let drawRetryAt = 0;
+  let marketReturnAt = 0;
+  let requestedMarket = false;
+  let skippedNamePack = false;
+  let ignoreRarityOn = null;
 
   const isVisible = element => Boolean(element?.getClientRects().length);
   const canClick = element => isVisible(element) && !element.disabled &&
     element.getAttribute('aria-disabled') !== 'true' &&
     !element.closest('[hidden], [inert]') &&
     getComputedStyle(element).visibility === 'visible';
+  const openedCount = () => {
+    const text = byId('homeCount')?.querySelector('strong')?.textContent;
+    return text?.trim() ? Number(text.replace(/[,\s]/g, '')) : NaN;
+  };
+  const view = () => ['home', 'result', 'market'].find(key => isVisible(byId(key + 'View')));
 
-  function pause(message) {
-    if (!run) return;
+  function restoreRun() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(sessionKey));
+      if (saved && Number.isSafeInteger(saved.start) && saved.start >= 0 &&
+          Number.isSafeInteger(saved.limit) && saved.limit >= 0 &&
+          ['', 'UR', 'SSR'].includes(saved.rarity) && typeof saved.name === 'string' &&
+          typeof saved.active === 'boolean' && typeof saved.fast === 'boolean') return saved;
+    } catch {}
+    return null;
+  }
+
+  function persistRun() {
+    try {
+      if (run) sessionStorage.setItem(sessionKey, JSON.stringify(run));
+      else sessionStorage.removeItem(sessionKey);
+    } catch {}
+  }
+
+  function setStatus(message, opened = 0) {
+    const progress = run?.limit ? `已开 ${opened} / ${run.limit} 包` : `已开 ${opened} 包`;
+    const text = message ? `${message} · ${progress}` : progress;
+    const heading = run?.active ? `连抽中 · ${opened}` : '连抽助手';
+    if (status.textContent !== text) status.textContent = text;
+    if (summary.textContent !== heading) summary.textContent = heading;
+  }
+
+  function setActive(active) {
+    if (run) run.active = active;
+    persistRun();
     clearInterval(timer);
-    timer = null;
-    status.textContent = `${message} · 已开 ${run.opened} 包`;
+    timer = active ? setInterval(step, 150) : null;
+    document.documentElement.toggleAttribute(motionAttribute, Boolean(active && run.fast));
+    amount.disabled = rarity.disabled = name.disabled = fast.disabled = Boolean(run);
+    toggle.textContent = active ? '暂停' : run ? '继续连抽' : '开始连抽';
+    end.hidden = !run;
+  }
+
+  function finish(message, opened) {
+    setStatus(message, opened);
     run = null;
+    setActive(false);
     summary.textContent = '连抽助手';
-    toggle.textContent = '开始连抽';
-    amount.disabled = stopAt.disabled = false;
+  }
+
+  function closeNameDialog(dialog, input, opened) {
+    const accept = dialog.querySelector('button[data-past]');
+    if (run.name && canClick(accept)) {
+      input.value = run.name;
+      accept.click();
+      drawRetryAt = 0;
+      setStatus('姓名包已填写', opened);
+    } else if (!run.name) {
+      dialog.close();
+      skippedNamePack = true;
+      drawRetryAt = 0;
+      setStatus('已跳过需要姓名的卡包', opened);
+    } else {
+      setStatus('等待姓名确认按钮', opened);
+    }
+  }
+
+  function marketCountdown() {
+    return [...document.querySelectorAll('#marketTimer b, #baseTimer b')]
+      .map(element => element.textContent.trim())
+      .filter(text => /^\d{2}:\d{2}:\d{2}$/.test(text))
+      .sort()[0];
+  }
+
+  function stepMarket(opened, now) {
+    if (run.limit && opened >= run.limit) return finish('已完成', opened);
+    if (!requestedMarket && !marketReturnAt && canClick(byId('homeButton'))) {
+      byId('homeButton').click();
+      return;
+    }
+    const claim = [...byId('marketView').querySelectorAll('button[data-base], button[data-free], #marketGrid button[data-claim]')]
+      .find(canClick);
+    if (claim) {
+      claim.click();
+      if (claim.disabled) marketReturnAt = now + 550;
+      setStatus('领取市场卡包', opened);
+      return;
+    }
+    if (marketReturnAt) {
+      if (now >= marketReturnAt && canClick(byId('homeButton'))) byId('homeButton').click();
+      return;
+    }
+    const countdown = marketCountdown();
+    setStatus(countdown ? `等待补货 ${countdown}` : '等待市场补货', opened);
+  }
+
+  function stepResult(opened) {
+    drawRetryAt = 0;
+    skippedNamePack = false;
+    const next = byId('againButton');
+    if (!isVisible(next)) return setStatus('等待开包结果页', opened);
+    if (!canClick(next) || next.closest('.waiting') || byId('cardStage')?.classList.contains('advancing')) {
+      return setStatus('等待出卡', opened);
+    }
+
+    const card = byId('personCard');
+    const cardName = byId('personName') ?? card;
+    const tier = ['UR', 'SSR'].find(value => card?.classList.contains(value));
+    if (opened > 0 && tier && cardName !== ignoreRarityOn && (run.rarity === 'SSR' || run.rarity === tier)) {
+      setActive(false);
+      return setStatus(`抽到 ${tier}`, opened);
+    }
+    const progress = byId('resultProgress');
+    const parts = isVisible(progress) ? progress.textContent.trim().split(/\s*\/\s*/).map(Number) : [];
+    const moreCards = parts.length === 2 && parts[0] < parts[1];
+    if (run.limit && opened >= run.limit && !moreCards) return finish('已完成', opened);
+    setStatus('', opened);
+    next.click();
+  }
+
+  function stepHome(opened, now) {
+    if (run.limit && opened >= run.limit) return finish('已完成', opened);
+    const pouch = byId('pouch');
+    const stage = byId('stage');
+    if (now < homeReadyAt || pouch?.getAttribute('aria-busy') === 'true' ||
+        stage?.matches('.opening, .swapping') || isVisible(byId('levelBlock'))) {
+      return setStatus('等待游戏结算', opened);
+    }
+
+    const chest = byId('levelChest');
+    if (chest?.classList.contains('has') && canClick(chest)) {
+      chest.click();
+      setStatus('领取等级宝箱', opened);
+      return;
+    }
+
+    const empty = stage?.classList.contains('no-packs');
+    if (skippedNamePack || empty) {
+      const alternate = [...document.querySelectorAll('#tray button[data-pack]')]
+        .find(button => !looksLikeNamePack(button.dataset.pack) && canClick(button));
+      if (alternate) {
+        const pack = alternate.dataset.pack;
+        alternate.click();
+        if (!alternate.isConnected || alternate.dataset.pack !== pack) skippedNamePack = false;
+        return setStatus('切换到可开的卡包', opened);
+      }
+      const market = byId('marketButton');
+      if (!canClick(market)) return setStatus('等待市场解锁', opened);
+      requestedMarket = true;
+      market.click();
+      return setStatus('前往市场补包', opened);
+    }
+
+    if (canClick(pouch) && now >= drawRetryAt) {
+      drawRetryAt = now + 2500;
+      setStatus('正在开包', opened);
+      pouch.click();
+    }
   }
 
   function step() {
-    if (document.hidden) return pause('页面切到后台');
-    if (byId('dialog')?.open || isVisible(byId('levelDialog'))) return pause('请先处理游戏弹窗');
-    if (document.body.classList.contains('chest-collecting')) return;
+    if (!run?.active) return;
+    const total = openedCount();
+    if (!Number.isSafeInteger(total)) return setStatus('等待游戏载入');
+    if (total < run.start) return finish('游戏进度已变化', 0);
+    const opened = total - run.start;
+    if (document.hidden) return setStatus('切回页面后继续', opened);
+    if (document.body.classList.contains('chest-collecting')) return setStatus('等待宝箱入库', opened);
 
-    const card = byId('personCard');
-    if (isVisible(byId('resultView'))) {
-      if (run.waitingForPack !== null) {
-        run.waitingForPack = null;
-        run.opened++;
-        run.openedThisResult = true;
-        status.textContent = `已开 ${run.opened} / ${run.limit} 包`;
-      }
-      const next = byId('againButton');
-      if (!isVisible(next)) return pause('请回到游戏主页');
-      if (!canClick(next) || next.closest('.waiting') || byId('cardStage')?.classList.contains('advancing')) return;
-
-      const rarity = ['UR', 'SSR'].find(tier => card?.classList.contains(tier));
-      if (run.openedThisResult && rarity && (run.stopAt === 'SSR' || run.stopAt === rarity)) {
-        return pause(`抽到 ${rarity}`);
-      }
-      const progress = byId('resultProgress');
-      const parts = isVisible(progress) ? progress.textContent.trim().split(/\s*\/\s*/).map(Number) : [];
-      const hasMoreCards = parts.length === 2 && parts[0] < parts[1];
-      if (run.opened >= run.limit && !hasMoreCards) return pause('已完成');
-      next.click();
-      return;
+    if (isVisible(byId('levelDialog'))) {
+      const confirm = byId('levelDialogOk');
+      if (canClick(confirm)) confirm.click();
+      return setStatus('确认升级奖励', opened);
+    }
+    const dialog = byId('dialog');
+    if (dialog?.open) {
+      const nameInput = dialog.querySelector('#pastInput');
+      if (nameInput) return closeNameDialog(dialog, nameInput, opened);
+      return setStatus('处理完游戏弹窗后继续', opened);
     }
 
-    if (!isVisible(byId('homeView'))) return pause('请回到游戏主页');
-    if (run.waitingForPack !== null) {
-      if (performance.now() - run.waitingForPack > 12000) pause('卡包还未打开');
-      return;
+    const screen = view();
+    const now = performance.now();
+    if (screen !== currentView) {
+      currentView = screen;
+      if (screen === 'home') {
+        requestedMarket = false;
+        homeReadyAt = now + 400;
+        drawRetryAt = 0;
+      }
+      if (screen === 'market') marketReturnAt = 0;
     }
-    if (run.opened >= run.limit) return pause('已完成');
-    const stage = byId('stage');
-    if (stage?.classList.contains('no-packs')) return pause('卡包已用完');
-    const pouch = byId('pouch');
-    if (!canClick(pouch) || pouch.getAttribute('aria-busy') === 'true' ||
-        stage?.matches('.opening, .swapping')) return;
-
-    run.openedThisResult = false;
-    run.waitingForPack = performance.now();
-    pouch.click();
+    if (screen === 'result') return stepResult(opened);
+    if (screen === 'home') return stepHome(opened, now);
+    if (screen === 'market') return stepMarket(opened, now);
+    setStatus('回到游戏主页后继续', opened);
   }
 
   form.addEventListener('submit', event => {
     event.preventDefault();
-    if (run) return pause('已暂停');
-    const limit = amount.valueAsNumber;
-    if (!Number.isSafeInteger(limit) || limit < 1) {
-      status.textContent = '请输入有效的开包数量';
-      return;
+    if (run?.active) {
+      setActive(false);
+      return setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
     }
-    run = { limit, stopAt: stopAt.value, opened: 0, waitingForPack: null, openedThisResult: false };
-    status.textContent = `已开 0 / ${limit} 包`;
-    summary.textContent = '连抽中';
-    toggle.textContent = '暂停';
-    amount.disabled = stopAt.disabled = true;
-    timer = setInterval(step, 140);
+    if (!run) {
+      const limit = amount.valueAsNumber;
+      const start = openedCount();
+      if (!Number.isSafeInteger(limit) || limit < 0) return setStatus('请输入有效的开包上限');
+      if (!Number.isSafeInteger(start) || start < 0) return setStatus('等待游戏载入');
+      run = { start, limit, rarity: rarity.value, name: name.value.trim(), fast: fast.checked, active: true };
+    }
+    ignoreRarityOn = byId('personName') ?? byId('personCard');
+    setActive(true);
     step();
   });
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause('页面切到后台');
+  end.addEventListener('click', () => {
+    if (run) finish('已结束', Math.max(0, openedCount() - run.start) || 0);
   });
-  document.addEventListener('pointerdown', event => {
-    if (event.isTrusted && !event.composedPath().includes(host)) pause('已暂停');
-  }, true);
-  document.addEventListener('keydown', event => {
-    if (event.isTrusted && (event.key === 'Enter' || event.key === ' ') &&
-        !event.composedPath().includes(host)) pause('已暂停');
-  }, true);
+  document.addEventListener('visibilitychange', step);
+
+  if (run) {
+    amount.value = run.limit;
+    rarity.value = run.rarity;
+    name.value = run.name;
+    fast.checked = run.fast;
+    setActive(run.active);
+    if (run.active) step();
+    else setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
+  }
 })();

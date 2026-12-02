@@ -1,0 +1,9 @@
+:root[data-100bcards-helper-fast] :is(#stage, #cardStage, #levelDialog, #marketView, #tray, #levelChest),
+:root[data-100bcards-helper-fast] :is(#stage, #cardStage, #levelDialog, #marketView, #tray, #levelChest) *,
+:root[data-100bcards-helper-fast] :is(#stage, #cardStage, #levelDialog, #marketView, #tray, #levelChest) *::before,
+:root[data-100bcards-helper-fast] :is(#stage, #cardStage, #levelDialog, #marketView, #tray, #levelChest) *::after {
+  animation-delay: 0ms !important;
+  animation-duration: 60ms !important;
+  transition-delay: 0ms !important;
+  transition-duration: 60ms !important;
+}
