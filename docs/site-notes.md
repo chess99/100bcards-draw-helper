@@ -1,12 +1,12 @@
 # 100B Cards 站点架构与连抽维护
 
-本文适用于维护本仓库的浏览器扩展和油猴脚本。站点行为以 2026 年 12 月 2 日取得的公开首页为准。站点改版后，先核对页面结构和可交互状态，再调整助手。
+本文适用于维护本仓库的浏览器扩展和油猴脚本。原站行为以 2026 年 12 月 2 日取得的公开首页为准。原站现已关停，本地可查阅仓库里的 [原版玩法存档](../archive/original/README.md)。
 
 ## 页面和存档
 
 - 首页把主要游戏逻辑和名人数据嵌在 HTML 的 JavaScript 里。开包、出卡、稀有度计算、市场和等级结算都在浏览器中运行。调查时未发现为这些操作单独请求游戏接口。 [首页](https://100bcards.com/)
 - 游戏通过 `localStorage` 保存图鉴、开包次数、卡包库存、等级和市场领取进度。同一浏览器配置刷新后会恢复存档。换设备或浏览器配置会使用各自的存档，清除站点数据会清除本地进度。 [隐私政策](https://100bcards.com/privacy) · [使用条款](https://100bcards.com/terms)
-- 图鉴的分享和首页的「礼物」按单张卡工作。当前版本每天最多领 3 张分享卡，整份图鉴没有导入或导出入口。 [首页](https://100bcards.com/)
+- 图鉴的分享和首页的「礼物」按单张卡工作。原站每天最多领 3 张分享卡。社区存档在首页左下角提供「存档数据」，可导入和导出完整进度。 [存档说明](../archive/original/README.md)
 
 ## 存档备份与恢复
 
@@ -46,12 +46,10 @@
 
 ## 重新核对站点
 
-在 PowerShell 下载当前首页，并用 `rg -o` 定位到标记。首页内嵌字体和数据，部分源码行很长，搜索时只输出匹配文本。
+在仓库根目录用 `rg -o` 检索原版存档的首页。首页内嵌字体和数据，部分源码行很长，搜索时只输出匹配文本。
 
 ```powershell
-$siteSource = Join-Path ([IO.Path]::GetTempPath()) '100bcards-home.html'
-curl.exe -fsSL --compressed --max-time 120 -o $siteSource https://100bcards.com/
-rg -n -o 'HISTORICAL_ROWS_ALL|CARD_SCORE_THRESHOLDS|localStorage|prefers-reduced-motion|homeCount|resultProgress|levelDialogOk|marketTimer' $siteSource
+rg -n -o 'HISTORICAL_ROWS_ALL|CARD_SCORE_THRESHOLDS|localStorage|prefers-reduced-motion|homeCount|resultProgress|levelDialogOk|marketTimer' archive/original/index.html
 ```
 
 扩展 1.1.0 已在独立 Chrome 配置中用首页副本验证 20 包连抽，覆盖升级确认、宝箱领取和市场补包。另用模拟页面验证了 200 包上限，覆盖市场缺货、页面刷新后续跑，以及多卡包在 UR 处暂停再继续。这两项浏览器验证针对扩展。

@@ -4,7 +4,9 @@
 
 # 100B Cards 连抽助手
 
-在 [100B Cards](https://100bcards.com/) 上连续自动开包、确认升级弹窗、领取等级宝箱和市场卡包，并提供快捷发包与跨设备存档备份恢复。
+为 100B Cards 原站提供自动开包、自动领奖、快捷发包与跨设备存档备份恢复。
+
+**原站 `100bcards.com` 已关停。** 本仓库保留了社区存档中的原版玩法。下载仓库后，直接用浏览器打开 `archive/original/index.html` 即可离线游玩。相关说明见 [原版存档](archive/original/README.md)。
 
 [Chrome 网上应用店](https://chromewebstore.google.com/detail/ikikklokbpedclkokjddnggjhbccjfdj) · [GitHub Releases](https://github.com/chess99/100bcards-draw-helper/releases) · [隐私政策](docs/privacy.md)
 
@@ -28,6 +30,8 @@
 - **跨设备存档迁移与同步**：支持本地 `.json` 导出与拖拽导入、恢复前防误覆盖对比（图鉴/开包/等级 Diff）、恢复前自动快照回退，以及 Chrome 账号跨设备同步（二进制紧凑编码支持约 12,000+ 张卡无损同步，超额自动切换透明「精选同步」）。
 
 ## 安装方式
+
+以下安装方式适用于连抽助手。扩展和油猴脚本的自动加载仅匹配原站域名 `100bcards.com`。
 
 ### 1. Chrome 网上应用店（推荐）
 
