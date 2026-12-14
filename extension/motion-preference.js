@@ -176,7 +176,7 @@
     }
   }
 
-  if (location.pathname === '/') {
+  if (location.pathname === '/' || location.pathname === '/game/index.html') {
     holdPageLock();
     window.addEventListener('pagehide', () => {
       pageHidden = true;

@@ -1,16 +1,17 @@
 {
   "name": "100bcards-draw-helper",
-  "version": "1.9.1",
+  "version": "2.0.0",
   "private": true,
-  "description": "100B Cards 连抽助手（单一源码同时打包为浏览器扩展与油猴脚本）",
+  "description": "100B Cards 连抽助手 · 经典离线版",
   "homepage": "https://chromewebstore.google.com/detail/ikikklokbpedclkokjddnggjhbccjfdj",
   "repository": {
     "type": "git",
     "url": "https://github.com/chess99/100bcards-draw-helper.git"
   },
   "scripts": {
-    "check": "node --check extension/background.js && node --check extension/motion-preference.js && node --check extension/save-manager.js && node --check extension/save-sync.js && node --check extension/draw-helper.js && node --check scripts/build-userscript.mjs",
+    "check": "node --check extension/background.js && node --check extension/motion-preference.js && node --check extension/save-manager.js && node --check extension/save-sync.js && node --check extension/draw-helper.js && node --check scripts/build-userscript.mjs && node --check scripts/build-game.mjs && node --check scripts/pack.mjs && node --test tests/*.test.mjs",
     "build:userscript": "node scripts/build-userscript.mjs",
-    "pack": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack.ps1"
+    "pack": "npm run check && npm run build && node scripts/pack.mjs",
+    "build": "node scripts/build-game.mjs"
   }
 }

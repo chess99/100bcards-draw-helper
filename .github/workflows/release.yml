@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag (for example, v1.9.1)'
+        description: 'Existing release tag (for example, v2.0.0)'
         required: true
         type: string
 
@@ -43,5 +43,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $base = "dist/100bcards-draw-helper-$env:RELEASE_TAG"
-          gh release create "$env:RELEASE_TAG" --verify-tag --generate-notes `
-            "$base.zip" "$base.user.js"
+          gh release create "$env:RELEASE_TAG" --verify-tag --generate-notes "$base.zip"

@@ -20,7 +20,7 @@ const output = [
   '// @name         100B Cards 自动开包',
   '// @namespace    https://100bcards.com/',
   `// @version      ${manifest.version}`,
-  `// @description  ${manifest.description}`,
+  '// @description  100B Cards 原站连抽助手，支持本地存档备份与恢复。',
   '// @match        https://100bcards.com/',
   '// @run-at       document-start',
   '// @sandbox      raw',

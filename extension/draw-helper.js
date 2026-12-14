@@ -3,7 +3,8 @@
 
   const byId = id => document.getElementById(id);
   const panelId = 'draw-helper-100b';
-  if (location.origin !== 'https://100bcards.com' || byId(panelId) || !byId('pouch')) return;
+  const offline = location.protocol === 'chrome-extension:';
+  if ((!offline && location.origin !== 'https://100bcards.com') || byId(panelId) || !byId('pouch')) return;
 
   const ICONS = {
     save: '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h9l3 3v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><path d="M6.5 3.5v4.5h6V3.5"/><path d="M6.5 17.5v-5h7v5"/></svg>',
@@ -920,7 +921,9 @@
   globalThis.chrome?.runtime?.onMessage?.addListener(message => {
     if (message?.type === '100bcards-helper:toggle-visibility') {
       if (panel.getElementById('saveDialog')?.open) return;
-      togglePanelVisibility();
+      chrome.tabs.getCurrent().then(tab => {
+        if (message.tabId === tab?.id) togglePanelVisibility();
+      });
     }
   });
 
@@ -979,7 +982,9 @@
     return '';
   }
 
-  cards100bSave.mount(panel, panel.getElementById('manageSave'), {
+  const saveTriggers = [panel.getElementById('manageSave')];
+  if (offline) saveTriggers.push(byId('dataButton'));
+  cards100bSave.mount(panel, saveTriggers, {
     sync: cards100bSync,
     onOpen() {
       if (run?.active) {
@@ -1009,6 +1014,9 @@
     setStatus('已暂停', Math.max(0, openedCount() - run.start) || 0);
   } else {
     updateVisualState(0);
+  }
+  if (offline && !run && !openedCount()) {
+    status.textContent = '点击存档图标，导入或恢复旧进度';
   }
   setCollapsed(uiState.collapsed);
 })();

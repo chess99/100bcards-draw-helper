@@ -25,9 +25,16 @@ const cards100bSave = (() => {
     return { format: FORMAT, version: 1, createdAt, save: gameSave(raw) };
   }
 
-  function decode(text) {
+  function decode(text, allowGameFile = false) {
     let backup;
     try { backup = JSON.parse(text); } catch { throw new Error('备份文件无法读取'); }
+    if (allowGameFile && object(backup) && !('format' in backup)) {
+      if (backup.app === '1in100billion' && backup.kind === 'save' && backup.v === 1) {
+        backup = { format: FORMAT, version: 1, createdAt: backup.exported, save: backup.data };
+      } else {
+        return { save: gameSave(text) };
+      }
+    }
     if (backup?.format !== FORMAT) throw new Error('请选择 100B Cards 存档备份文件');
     if (backup.version !== 1) throw new Error('此备份格式暂不支持，请检查助手版本');
     if (typeof backup.createdAt !== 'string' || !Number.isFinite(Date.parse(backup.createdAt))) {
@@ -91,7 +98,7 @@ const cards100bSave = (() => {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
-  function mount(panel, trigger, { sync, onOpen, checkRestoreReady, beforeRestore, onRestored }) {
+  function mount(panel, triggers, { sync, onOpen, checkRestoreReady, beforeRestore, onRestored }) {
     const dialog = document.createElement('dialog');
     dialog.id = 'saveDialog';
     dialog.setAttribute('aria-labelledby', 'saveTitle');
@@ -241,7 +248,7 @@ const cards100bSave = (() => {
               <button type="button" class="save-btn-primary" data-save="export">导出备份 (.json)</button>
               <button type="button" class="save-btn-secondary" data-save="import">导入备份文件</button>
             </div>
-            <p class="save-hint" data-save="dropHint">也可直接将 .json 备份文件拖入此窗口导入</p>
+            <p class="save-hint" data-save="dropHint">可拖入连抽助手或游戏导出的 .json 存档</p>
             <input type="file" accept=".json,application/json" data-save="file" hidden>
           </div>
 
@@ -480,7 +487,7 @@ const cards100bSave = (() => {
       if (!selected) return;
       await perform(async () => {
         if (selected.size > MAX_FILE_BYTES) throw new Error('备份文件过大');
-        previewRestore(decode(await selected.text()), '文件备份');
+        previewRestore(decode(await selected.text(), true), '文件备份');
       });
     }
 
@@ -515,14 +522,15 @@ const cards100bSave = (() => {
       }
     }
 
-    trigger.addEventListener('click', event => {
+    function openManager(event) {
       if (!event.isTrusted || dialog.open) return;
       onOpen();
       showMenu();
       dialog.showModal();
       recoveryPromise = loadRecovery();
       void loadSync();
-    });
+    }
+    for (const trigger of triggers) trigger.addEventListener('click', openManager);
 
     dialog.addEventListener('click', event => {
       if (event.target === dialog && !busy) dialog.close();
@@ -541,7 +549,7 @@ const cards100bSave = (() => {
 
     const resetDrop = () => {
       dialog.classList.remove('drop-active');
-      dropHint.textContent = '也可直接将 .json 备份文件拖入此窗口导入';
+      dropHint.textContent = '可拖入连抽助手或游戏导出的 .json 存档';
     };
     dialog.addEventListener('dragenter', event => {
       if (busy || menu.hidden) return;
